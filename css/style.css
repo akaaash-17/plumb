@@ -1,0 +1,53 @@
+:root {
+  --navy: #0c1630; --navy2: #16244a; --ink: #e9eef9; --muted: #9fb0d4;
+  --red: #e4323c; --green: #1fa463; --amber: #f0a020; --blue: #3c9cff; --card: #121f40;
+  --radius: 12px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--navy); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--navy2); }
+.bar h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: .5px; }
+.icon-btn { background: none; border: 0; color: var(--ink); font-size: 22px; padding: 4px 8px; cursor: pointer; }
+main { max-width: 760px; margin: 0 auto; padding: 12px 14px 40px; }
+.screen { display: none; }
+.screen.active { display: block; }
+.hero { display: flex; flex-direction: column; gap: 12px; margin: 18px 0; }
+.tag { color: var(--muted); margin: 0 0 6px; }
+button, .big, label.big { font: inherit; border-radius: var(--radius); border: 0; cursor: pointer; }
+button { background: var(--navy2); color: var(--ink); padding: 10px 14px; }
+button:disabled { opacity: .45; cursor: default; }
+.big { display: block; width: 100%; text-align: center; background: var(--red); color: #fff; font-weight: 700; font-size: 18px; padding: 14px; margin-top: 10px; }
+.big.alt { background: var(--navy2); }
+.link { background: none; color: var(--muted); text-decoration: underline; padding: 6px 0; }
+.card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; margin: 12px 0; }
+.card h2 { margin: 0 0 8px; font-size: 17px; }
+.tips ol { margin: 0; padding-left: 20px; }
+.tips li { margin-bottom: 6px; }
+.row { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 8px 0; }
+.row > button { flex: 1; }
+.hint { color: var(--muted); font-size: 14px; margin: 6px 0; }
+.prompt { font-weight: 700; font-size: 17px; margin: 8px 0; }
+.small { font-size: 13px; }
+.center { text-align: center; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.stage-wrap { position: relative; width: 100%; background: #000; border-radius: var(--radius); overflow: hidden; touch-action: none; }
+.stage { display: block; width: 100%; height: auto; }
+input[type=range] { width: 100%; }
+.slider { display: grid; grid-template-columns: 52px 1fr 92px; gap: 8px; align-items: center; margin: 6px 0; }
+.check { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+#live { width: 100%; border-radius: var(--radius); background: #000; }
+.progress { height: 8px; background: var(--navy2); border-radius: 4px; overflow: hidden; margin: 10px 0; }
+.progress > div { height: 100%; width: 0; background: var(--blue); transition: width .1s; }
+form label { display: block; margin: 10px 0; }
+form input, form select { display: block; width: 100%; margin-top: 4px; padding: 9px 10px; border-radius: 8px; border: 1px solid #2b3d6b; background: var(--navy); color: var(--ink); font: inherit; }
+form small { display: block; color: var(--muted); }
+.verdict { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; }
+.pill { padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 14px; color: #fff; text-align: center; }
+.pill.red { background: var(--red); } .pill.green { background: var(--green); } .pill.amber { background: var(--amber); color: #2a1a00; } .pill.grey { background: #4a5878; }
+.decision { font-size: 30px; font-weight: 800; margin: 4px 0 2px; }
+.decision.out { color: #ff6b73; } .decision.notout { color: #4fd18b; } .decision.call { color: var(--amber); }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #000c; color: #fff; padding: 10px 16px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+#toast.show { opacity: 1; }
+table.stats { width: 100%; border-collapse: collapse; }
+table.stats td { padding: 6px 4px; border-bottom: 1px solid #22335e; }
+table.stats td:last-child { text-align: right; font-weight: 700; }

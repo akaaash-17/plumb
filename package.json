@@ -1,0 +1,12 @@
+{
+  "name": "plumb",
+  "version": "1.0.0",
+  "description": "Pocket LBW review for gully and turf cricket: ball tracking, 3D flight fitting, LBW decision and ball speed in the browser.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node tests/test_core.js",
+    "bench": "node tests/benchmark.js",
+    "calibration": "node tests/calibration.js",
+    "serve": "python3 -m http.server 8000"
+  }
+}

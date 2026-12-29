@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Plumb — pocket LBW review</title>
+  <meta name="description" content="Phone-camera LBW review for gully and turf cricket: ball tracking, pitching, impact, wickets, ball speed. Runs entirely in your browser.">
+  <meta name="theme-color" content="#0c1630">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="bar">
+  <button class="icon-btn" id="btn-back" aria-label="Back" hidden>&larr;</button>
+  <h1 id="title">Plumb</h1>
+  <button class="icon-btn" id="btn-settings" aria-label="Settings">&#9881;</button>
+</header>
+
+<main>
+  <!-- HOME -->
+  <section id="s-home" class="screen active">
+    <div class="hero">
+      <p class="tag">Pocket LBW review for gully and turf cricket</p>
+      <button class="big" id="btn-record">Record a delivery</button>
+      <label class="big alt" for="file-input">Open a video</label>
+      <input type="file" id="file-input" accept="video/*" hidden>
+      <button class="link" id="btn-stats">My reviews and accuracy</button>
+    </div>
+    <div class="card tips">
+      <h2>For a good review</h2>
+      <ol>
+        <li>Fix the phone behind the bowler's stumps (tripod, clamp or a friend standing very still). Don't pan or zoom while filming.</li>
+        <li>Zoom in so the batter's stumps look big, but keep the bowler's hand in the frame.</li>
+        <li>Use your camera's <b>slow-motion</b> mode if you can. At 30 fps about 1 call in 8 can go the wrong way; at 120–240 fps it is about 1 in 25.</li>
+        <li>Know your pitch length (stumps to stumps) and set it in Settings.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- RECORD -->
+  <section id="s-record" class="screen">
+    <video id="live" playsinline muted autoplay></video>
+    <p class="hint" id="rec-hint">Point at the batter's stumps. Tap Start, bowl, tap Stop.</p>
+    <div class="row">
+      <button class="big" id="btn-rec-toggle">Start</button>
+    </div>
+  </section>
+
+  <!-- TRIM -->
+  <section id="s-trim" class="screen">
+    <div class="stage-wrap"><canvas id="stage-trim" class="stage"></canvas></div>
+    <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position in video">
+    <div class="row">
+      <button id="btn-prev">&lsaquo; frame</button>
+      <span id="time-label" class="mono">0.000 s</span>
+      <button id="btn-next">frame &rsaquo;</button>
+    </div>
+    <p class="hint">Find the frame <b>just after the ball leaves the bowler's hand</b> and set Start. Then find a frame <b>just after it hits the pad</b> and set End.</p>
+    <div class="row">
+      <button id="btn-set-start">Set start</button>
+      <button id="btn-set-end">Set end</button>
+    </div>
+    <p class="mono small" id="trim-label">Start: — &nbsp; End: —</p>
+    <p class="mono small" id="fps-label"></p>
+    <button class="big" id="btn-trim-next" disabled>Next: mark the pitch</button>
+  </section>
+
+  <!-- CALIBRATE -->
+  <section id="s-cal" class="screen">
+    <div class="stage-wrap"><canvas id="stage-cal" class="stage"></canvas></div>
+    <p class="prompt" id="cal-prompt"></p>
+    <p class="hint">Touch near the point, then slide to fine-tune: the point moves slower than your finger, and the magnifier shows exactly where it is. Lift to set it.</p>
+    <div class="row">
+      <button id="btn-cal-undo">Undo</button>
+      <button id="btn-cal-frame">Use end frame</button>
+    </div>
+    <button class="big" id="btn-cal-next" disabled>Next: find the ball</button>
+  </section>
+
+  <!-- BALL -->
+  <section id="s-ball" class="screen">
+    <div class="stage-wrap"><canvas id="stage-ball" class="stage"></canvas></div>
+    <p class="prompt">Tap the ball.</p>
+    <div class="row">
+      <label class="small">Colour tolerance <input type="range" id="tol" min="5" max="30" value="12"></label>
+    </div>
+    <div class="progress" hidden id="track-progress"><div></div></div>
+    <button class="big" id="btn-track" disabled>Track the ball</button>
+  </section>
+
+  <!-- EVENTS -->
+  <section id="s-events" class="screen">
+    <div class="stage-wrap"><canvas id="stage-events" class="stage"></canvas></div>
+    <p class="hint">Plumb found the bounce (white ring) and the hit on the pad (red ring). Fix them if they are wrong.</p>
+    <label class="slider">Bounce <input type="range" id="ev-bounce" min="0" max="10" value="0"><span id="ev-bounce-l" class="mono"></span></label>
+    <label class="slider">Pad <input type="range" id="ev-impact" min="0" max="10" value="0"><span id="ev-impact-l" class="mono"></span></label>
+    <label class="check"><input type="checkbox" id="ev-fulltoss"> It was a full toss (no bounce)</label>
+    <label class="check"><input type="checkbox" id="ev-shot" checked> The batter played a shot</label>
+    <button class="big" id="btn-analyse">Show the review</button>
+  </section>
+
+  <!-- RESULT -->
+  <section id="s-result" class="screen">
+    <div class="stage-wrap"><canvas id="stage-result" class="stage"></canvas></div>
+    <div class="row">
+      <button id="btn-replay">Replay</button>
+      <button id="btn-save">Save video</button>
+    </div>
+    <div id="result-panel" class="card"></div>
+    <div class="card">
+      <h2>Do you agree with Plumb?</h2>
+      <p class="small">Your answers are saved on this phone only. They are how Plumb's accuracy is measured on real games.</p>
+      <div class="row">
+        <button id="btn-agree">Agree</button>
+        <button id="btn-disagree">Disagree</button>
+      </div>
+      <button class="link" id="btn-check">Check the tracking (5 taps)</button>
+    </div>
+    <button class="big alt" id="btn-new">New review</button>
+  </section>
+
+  <!-- ACCURACY CHECK -->
+  <section id="s-check" class="screen">
+    <div class="stage-wrap"><canvas id="stage-check" class="stage"></canvas></div>
+    <p class="prompt" id="check-prompt"></p>
+    <p class="hint">Tap the centre of the real ball. Plumb compares your tap with where it tracked the ball.</p>
+    <button id="btn-check-skip">Ball not visible — skip</button>
+  </section>
+
+  <!-- STATS -->
+  <section id="s-stats" class="screen">
+    <div id="stats-panel" class="card"></div>
+    <div class="row">
+      <button id="btn-export">Export my data</button>
+      <button id="btn-clear">Clear</button>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="s-settings" class="screen">
+    <form class="card" id="settings-form" novalidate>
+      <label>Pitch length, stumps to stumps (m) <input type="number" step="any" name="pitchLength"></label>
+      <label>Near points: distance from the batter's stumps (m)
+        <small>Use the bowler's stumps (same as pitch length) if they are in the picture, or put two markers in line with the stumps at a measured distance.</small>
+        <input type="number" step="any" name="nearDistance"></label>
+      <label>Stump width (cm) <input type="number" step="any" name="stumpWidthCm"></label>
+      <label>Stump height (cm) <input type="number" step="any" name="stumpHeightCm"></label>
+      <label>Ball <select name="ball"><option value="0.072">Leather (7.2 cm)</option><option value="0.067">Tennis (6.7 cm)</option></select></label>
+      <label>Batter <select name="hand"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
+      <label>Video speed <select name="slowmo">
+        <option value="1">Normal (plays at real speed)</option>
+        <option value="2">Slowed 2x</option>
+        <option value="4">Slowed 4x</option>
+        <option value="8">Slowed 8x</option>
+      </select><small>Only if the file itself plays in slow motion.</small></label>
+      <label>Frame rate if not detected <select name="fpsFallback"><option>30</option><option>60</option><option>120</option><option>240</option></select></label>
+      <button class="big" type="submit">Save</button>
+    </form>
+    <p class="small center">Plumb runs entirely on this device. No video ever leaves it.</p>
+  </section>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<video id="video" playsinline muted preload="auto" hidden></video>
+
+<script src="js/plumb-core.js"></script>
+<script src="js/review.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

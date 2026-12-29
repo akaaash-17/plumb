@@ -1,0 +1,278 @@
+[
+  {
+    "fps": 30,
+    "method": "simple",
+    "methods": {
+      "simple": 500
+    },
+    "n": 500,
+    "conf": {
+      "OUT": {
+        "OUT": 33,
+        "UMPIRE'S CALL": 7,
+        "NOT OUT": 51,
+        "FAILED": 0
+      },
+      "UMPIRE'S CALL": {
+        "OUT": 6,
+        "UMPIRE'S CALL": 5,
+        "NOT OUT": 25,
+        "FAILED": 0
+      },
+      "NOT OUT": {
+        "OUT": 6,
+        "UMPIRE'S CALL": 12,
+        "NOT OUT": 355,
+        "FAILED": 0
+      }
+    },
+    "clearCaseAccuracy": 0.8362068965517241,
+    "wrongWayRate": 0.12284482758620689,
+    "speedErrMedian": 0.07101376144371555,
+    "speedErrP90": 0.2571562280404992,
+    "bounceErrMedianCm": 42.28670997443195,
+    "bounceErrP90Cm": 89.06420242666208
+  },
+  {
+    "fps": 60,
+    "method": "simple",
+    "methods": {
+      "simple": 500
+    },
+    "n": 500,
+    "conf": {
+      "OUT": {
+        "OUT": 65,
+        "UMPIRE'S CALL": 12,
+        "NOT OUT": 11,
+        "FAILED": 0
+      },
+      "UMPIRE'S CALL": {
+        "OUT": 10,
+        "UMPIRE'S CALL": 16,
+        "NOT OUT": 11,
+        "FAILED": 0
+      },
+      "NOT OUT": {
+        "OUT": 4,
+        "UMPIRE'S CALL": 14,
+        "NOT OUT": 357,
+        "FAILED": 0
+      }
+    },
+    "clearCaseAccuracy": 0.9114470842332614,
+    "wrongWayRate": 0.032397408207343416,
+    "speedErrMedian": 0.032968911557700424,
+    "speedErrP90": 0.07231794555538201,
+    "bounceErrMedianCm": 25.18204171307113,
+    "bounceErrP90Cm": 59.12785098852326
+  },
+  {
+    "fps": 120,
+    "method": "simple",
+    "methods": {
+      "simple": 500
+    },
+    "n": 500,
+    "conf": {
+      "OUT": {
+        "OUT": 53,
+        "UMPIRE'S CALL": 12,
+        "NOT OUT": 33,
+        "FAILED": 0
+      },
+      "UMPIRE'S CALL": {
+        "OUT": 9,
+        "UMPIRE'S CALL": 2,
+        "NOT OUT": 18,
+        "FAILED": 0
+      },
+      "NOT OUT": {
+        "OUT": 4,
+        "UMPIRE'S CALL": 15,
+        "NOT OUT": 354,
+        "FAILED": 0
+      }
+    },
+    "clearCaseAccuracy": 0.8641188959660298,
+    "wrongWayRate": 0.07855626326963906,
+    "speedErrMedian": 0.019677832887589418,
+    "speedErrP90": 0.046112743040069584,
+    "bounceErrMedianCm": 21.3078372096533,
+    "bounceErrP90Cm": 49.22170573338331
+  },
+  {
+    "fps": 240,
+    "method": "simple",
+    "methods": {
+      "simple": 500
+    },
+    "n": 500,
+    "conf": {
+      "OUT": {
+        "OUT": 64,
+        "UMPIRE'S CALL": 13,
+        "NOT OUT": 15,
+        "FAILED": 0
+      },
+      "UMPIRE'S CALL": {
+        "OUT": 13,
+        "UMPIRE'S CALL": 14,
+        "NOT OUT": 21,
+        "FAILED": 0
+      },
+      "NOT OUT": {
+        "OUT": 3,
+        "UMPIRE'S CALL": 12,
+        "NOT OUT": 345,
+        "FAILED": 0
+      }
+    },
+    "clearCaseAccuracy": 0.9048672566371682,
+    "wrongWayRate": 0.03982300884955752,
+    "speedErrMedian": 0.015604050608717005,
+    "speedErrP90": 0.040745999767866685,
+    "bounceErrMedianCm": 20.059723050318436,
+    "bounceErrP90Cm": 48.05589416133516
+  },
+  {
+    "fps": 30,
+    "method": "physics",
+    "methods": {
+      "physics": 443,
+      "simple": 57
+    },
+    "n": 500,
+    "conf": {
+      "OUT": {
+        "OUT": 39,
+        "UMPIRE'S CALL": 2,
+        "NOT OUT": 50,
+        "FAILED": 0
+      },
+      "UMPIRE'S CALL": {
+        "OUT": 4,
+        "UMPIRE'S CALL": 7,
+        "NOT OUT": 25,
+        "FAILED": 0
+      },
+      "NOT OUT": {
+        "OUT": 1,
+        "UMPIRE'S CALL": 4,
+        "NOT OUT": 368,
+        "FAILED": 0
+      }
+    },
+    "clearCaseAccuracy": 0.8771551724137931,
+    "wrongWayRate": 0.10991379310344827,
+    "speedErrMedian": 0.042309523085871534,
+    "speedErrP90": 0.12276447346165728,
+    "bounceErrMedianCm": 13.966736861599745,
+    "bounceErrP90Cm": 47.11268166004041
+  },
+  {
+    "fps": 60,
+    "method": "physics",
+    "methods": {
+      "physics": 494,
+      "simple": 6
+    },
+    "n": 500,
+    "conf": {
+      "OUT": {
+        "OUT": 64,
+        "UMPIRE'S CALL": 6,
+        "NOT OUT": 18,
+        "FAILED": 0
+      },
+      "UMPIRE'S CALL": {
+        "OUT": 6,
+        "UMPIRE'S CALL": 16,
+        "NOT OUT": 15,
+        "FAILED": 0
+      },
+      "NOT OUT": {
+        "OUT": 2,
+        "UMPIRE'S CALL": 10,
+        "NOT OUT": 363,
+        "FAILED": 0
+      }
+    },
+    "clearCaseAccuracy": 0.9222462203023758,
+    "wrongWayRate": 0.04319654427645788,
+    "speedErrMedian": 0.018326410274046644,
+    "speedErrP90": 0.0454019577287763,
+    "bounceErrMedianCm": 11.66466472216308,
+    "bounceErrP90Cm": 29.708205298331308
+  },
+  {
+    "fps": 120,
+    "method": "physics",
+    "methods": {
+      "physics": 494,
+      "simple": 6
+    },
+    "n": 500,
+    "conf": {
+      "OUT": {
+        "OUT": 77,
+        "UMPIRE'S CALL": 9,
+        "NOT OUT": 12,
+        "FAILED": 0
+      },
+      "UMPIRE'S CALL": {
+        "OUT": 1,
+        "UMPIRE'S CALL": 18,
+        "NOT OUT": 10,
+        "FAILED": 0
+      },
+      "NOT OUT": {
+        "OUT": 3,
+        "UMPIRE'S CALL": 4,
+        "NOT OUT": 366,
+        "FAILED": 0
+      }
+    },
+    "clearCaseAccuracy": 0.940552016985138,
+    "wrongWayRate": 0.03184713375796178,
+    "speedErrMedian": 0.013823620412114834,
+    "speedErrP90": 0.033574161107084055,
+    "bounceErrMedianCm": 11.959641090709185,
+    "bounceErrP90Cm": 27.780194725175605
+  },
+  {
+    "fps": 240,
+    "method": "physics",
+    "methods": {
+      "physics": 499,
+      "simple": 1
+    },
+    "n": 500,
+    "conf": {
+      "OUT": {
+        "OUT": 75,
+        "UMPIRE'S CALL": 5,
+        "NOT OUT": 12,
+        "FAILED": 0
+      },
+      "UMPIRE'S CALL": {
+        "OUT": 7,
+        "UMPIRE'S CALL": 26,
+        "NOT OUT": 15,
+        "FAILED": 0
+      },
+      "NOT OUT": {
+        "OUT": 3,
+        "UMPIRE'S CALL": 6,
+        "NOT OUT": 351,
+        "FAILED": 0
+      }
+    },
+    "clearCaseAccuracy": 0.9424778761061947,
+    "wrongWayRate": 0.033185840707964605,
+    "speedErrMedian": 0.010758107798735669,
+    "speedErrP90": 0.027270452587124964,
+    "bounceErrMedianCm": 11.17359257219657,
+    "bounceErrP90Cm": 26.886753000025966
+  }
+]
