@@ -8,7 +8,7 @@ You don't need a maths background. Where a formula appears, the sentence before 
 
 | File | What it does |
 |---|---|
-| `js/plumb-core.js` | All the thinking: tracking, geometry, camera, physics, LBW rules, confidence |
+| `js/plumb-core.js` | All the thinking: tracking, camera-motion correction, geometry, camera, physics, LBW rules, confidence |
 | `js/plumb-sim.js` | A virtual camera and physics, used to test Plumb against known answers |
 | `js/app.js` | Screens, taps, video handling |
 | `js/review.js` | The review graphics and video export |
@@ -33,7 +33,9 @@ You don't need a maths background. Where a formula appears, the sentence before 
 
 **Try it:** `node tests/test_core.js` runs a tracker test on a made-up moving red dot. Change the dot's colour in the test to grey and see it fail.
 
-**Where this breaks:** a ball the same colour as the background, a pink ball on pink paving, heavy motion blur at 30 fps. A trained detector (YOLO) is the next step (see §11).
+**Saturation: the fix for pink paving.** On a real clip, the tracker followed a red ball perfectly until it crossed pink paving, then jumped away. Red and pink have similar *proportions* of red, green and blue, but red is **deep** and pink is **washed out**. That depth is called *saturation*: (brightest channel − darkest channel) ÷ brightest channel. A ball is about 0.85; pink paving about 0.3. Plumb now also requires pixels to be at least about half as saturated as the ball you tapped (`sat()`).
+
+**Where this still breaks:** a ball the same deep colour as something nearby (a red shirt), a white ball against white, heavy motion blur at 30 fps. A trained detector (YOLO) is the next step (see §12).
 
 ## 2. Time: frames and frame rates
 
@@ -52,6 +54,18 @@ Everything in Plumb works in **seconds, not frame numbers**, so the same code wo
 Code: `homography()`, `applyH()`, `makeCalibration()`.
 
 **Its limit:** a homography only works for points *on the ground*. The ball is in the air most of the time. For the bounce it's perfect (the ball touches the ground), but for the impact and the predicted path we need more…
+
+### 3b. Three setup modes: using what the video shows
+
+Different videos show different things, so Plumb has three ways to set up (`makeCalibration()`):
+
+| Mode | You tap | Known distances | When to use |
+|---|---|---|---|
+| **Both stumps** | both edges of both sets of stumps + top of the batter's stumps | pitch length | TV view, or a phone far enough back |
+| **Stumps + markers** | batter's stumps + two markers + top | the markers' measured distance | your turf, phone close behind the bowler |
+| **Batter's stumps only** | batter's stumps + top (3 taps) | none — the camera's position is **guessed** | almost any clip |
+
+With only three taps, the camera can't be fully worked out (fewer equations than unknowns). So Plumb fixes the camera's position from your guess ("phone 3 m behind the bowler", "TV camera 60 m back") and fits only its zoom and direction. A guess adds uncertainty, so the confidence re-runs also vary the guess by ±50%, and the confidence drops honestly. **Making an assumption is fine; hiding it isn't.**
 
 ## 4. The camera: seven numbers that explain the picture
 
@@ -82,7 +96,15 @@ The fit quality (`cam.rms`, in pixels) tells you whether your taps were consiste
 
 For any guess, the camera from §4 tells us where each position would appear in each frame. Levenberg–Marquardt adjusts the nine numbers until the predicted dots sit on the tracked dots. Because the drop due to gravity over a known time is a known number of metres, the fit can tell how far away the ball must be for that drop to look the size it does in pixels. **Known physics fills in what one camera can't see.**
 
-**Did it help? Measure it.** The benchmark compares the old picture-only method with the physics method (an A/B test): decisions went from 88–91% to 92–94% right, and the bounce-spot error halved (EVALUATION.md §2).
+**Rule out the impossible.** One camera sees "moving away and rising" and "moving closer and rising" almost the same. On a real clip, the fit found a ball that bounced back towards the bowler — and because every confidence re-run started from that answer, they all "agreed", giving a wrong answer at 100% confidence. Three fixes (`physicsPenalty()`, `fitFlight()`):
+
+1. **Physics rules as extra errors:** the ball must travel towards the batter before and after the bounce, can't speed up off the pitch, keeps at least 40% of its pace, and goes up after bouncing. Breaking a rule adds a large error, so the fit avoids it.
+2. **Several starting guesses:** the fit starts from three different ideas of how much pace the ball keeps, and keeps the best. Optimisers find the nearest valley, not necessarily the deepest.
+3. **A quality gate:** if the flight still doesn't fit the dots well (error above 2.5, against 0.5–1.5 for clean deliveries), Plumb doesn't trust it, uses the simpler method, and says so. A light tennis ball slowed by the air is the usual reason.
+
+These changes raised accuracy at every frame rate *and* fixed the over-confidence (EVALUATION.md §3): a nice example of one root cause behind two symptoms.
+
+**Did it help? Measure it.** The benchmark compares the old picture-only method with the physics method (an A/B test): decisions went from 84–91% to 89–96% right, and the bounce-spot error more than halved (EVALUATION.md §2).
 
 ## 6. Finding the bounce and the pad
 
@@ -94,6 +116,21 @@ For any guess, the camera from §4 tells us where each position would appear in 
 
 You can always correct both with the sliders: a human check where the automatic one is weakest.
 
+## 6b. When the camera moves: undoing pans and zooms
+
+TV cameras and handheld phones move during a delivery. Your original clip zooms in 11% and pans about 100 pixels in one second. Ignore that, and the ball's path is bent by the camera, not by the ball.
+
+**The idea:** the ground and walls don't move, so any movement of the *background* is the camera. Plumb measures it and undoes it (`MotionTracker` in `plumb-core.js`):
+
+1. **Pick good patches.** In the reference frame, find small squares of background with strong edges in two directions (corners, paving joints, wall marks). A corner can be found again exactly; a plain wall or a straight line can't. This is the *Shi–Tomasi corner score*.
+2. **Find each patch in the new frame** by sliding it around and comparing pixels (*block matching*), ignoring overall brightness changes. First at half size (fast), then at full size around the answer (precise), then to a fraction of a pixel by fitting a curve through the best matches.
+3. **Vote with RANSAC.** Some patches sit on moving players. *RANSAC* ("random sample consensus") repeatedly takes two random matches, works out the camera movement they imply, and counts how many other matches agree. The movement with the most agreement wins; the rest are ignored as outliers.
+4. **Zoom, rotate, shift.** The movement is a *similarity*: x′ = a·x − b·y + tx, y′ = b·x + a·y + ty. Four numbers, fitted to all the agreeing matches.
+
+**Chaining vs. a fixed reference — measured.** The first version measured the movement between neighbouring frames and added them up. Each step was only ~1 px off, but over 27 frames that grew to 17–30 px: as big as the ball. Matching **every frame directly against one reference frame** (using the previous answer only as a starting guess, and stretching each patch by the current zoom) brought the error on a still object down to about **1 px**, and the result matched OpenCV's (zoom 1.113 and shift −108.4, −29.1 against OpenCV's 1.113 and −108.9, −29.4). **Errors that add up are worse than errors that don't, even if each is small.**
+
+The app checks automatically whether the camera moved (Auto), and every ball position is mapped into the frame you marked the pitch on.
+
 ## 7. Ball speed
 
 Speed = distance ÷ time. Plumb uses the distance from the bowler's popping crease (pitch length − 1.22 m) to the fitted bounce spot, and the time from the release frame to the bounce.
@@ -101,6 +138,8 @@ Speed = distance ÷ time. Plumb uses the distance from the bowler's popping crea
 Why not just read the speed off the fitted flight? We tried. One camera judges distance along its own line of sight poorly, so the fitted forward speed is noisier (3.7% median error) than distance ÷ time (1.1% at 240 fps). **Use the measurement you trust most for each number.**
 
 It's an *average* speed from release to bounce. TV speed guns show release speed, which is usually a little higher.
+
+**TV slow-motion replays.** A replay slowed 4× makes every time 4× too long, so the speed reads 4× too low, and gravity looks 16× too weak, which breaks the flight fit. If you type in the speed the TV showed, Plumb stretches time until its own measured speed matches (`analyseWithKnownSpeed()`), then decides. One known number fixes the whole time scale. In tests, a 4× replay was then judged right 93% of the time.
 
 ## 8. The LBW rules as code
 
@@ -132,20 +171,27 @@ This is the most important lesson in the project, and the most important skill i
 - **Choose metrics that match the cost of errors.** Plain accuracy hides the dangerous mistakes. Plumb reports *wrong-way calls* separately (OUT given NOT OUT and the reverse), and shows a **confusion matrix** so you can see which kind of mistake it makes. Result: it almost never gives a batter out wrongly, but misses some real OUTs.
 - **A/B testing:** when you change the method, run both on the same test set and compare. The physics method replaced the simple one because the numbers said so.
 - **Break results down.** Results by frame rate showed the single most useful advice for users: film in slow motion.
-- **Calibration:** group predictions by confidence and check accuracy in each group. Plumb's "very sure" is trustworthy (97–98% right); its middle range is over-confident. We guessed the cause (tap error set too small), fixed it, re-measured, and it barely helped: the guess was wrong. That's written down too. Testing a hypothesis and recording a negative result is real evaluation work.
-- **Test the whole system, not just the maths.** The browser test renders synthetic deliveries into real video files and runs the full app in Chrome. It found a bug the maths tests could never find: the test server couldn't seek inside videos, so every frame was frame 0.
+- **Calibration:** group predictions by confidence and check accuracy in each group. Plumb's middle range was over-confident at first. We guessed the cause (tap error set too small), fixed it, re-measured, and it barely helped: the guess was wrong, and that was written down. The real cause turned up later (§5, the impossible-bounce fit); fixing it made "very sure" 96–100% right and the middle range honest. Testing a hypothesis, recording a negative result and following the evidence is real evaluation work.
+- **Test the whole system, not just the maths.** The browser tests render synthetic deliveries (including a camera that pans and zooms) into real video files, run the full app in Chrome, and tap through every screen like a user. They found bugs the maths tests could never find (§11).
+- **Test on real data too.** Your original clip found three problems no synthetic test did: pink paving, an impossible-bounce fit, and a light ball that doesn't follow a gravity curve.
 - **Human feedback closes the loop.** On real games, your agree/disagree votes and tracking checks are the measurement. The disagreements are the training data for the next version.
 
-**Bugs found by evaluating, not by reading code:**
+## 11. Bugs found by evaluating, not by reading code
 
-1. The simulator's camera filmed upside down. Lesson: test your *test tools* too.
-2. Bounces between frames were missed. Lesson: judge over time, not frame counts.
-3. Curve fits on raw times (0.81, 0.82 s) were unstable. Lesson: centre your data before fitting.
-4. The release was out of shot, so speeds read 15% high. Lesson: that became an instruction to users.
-5. Seeds 1, 2, 3 gave near-identical "random" deliveries. Lesson: check your randomness.
-6. Video seeking failed under the test server. Lesson: test the real pipeline end to end.
+1. **The simulator's camera filmed upside down.** Lesson: test your test tools too.
+2. **Bounces between frames were missed.** Lesson: judge over time, not frame counts.
+3. **Curve fits on raw times (0.81, 0.82 s) were unstable.** Lesson: centre your data before fitting.
+4. **The release was out of shot, so speeds read 15% high.** Lesson: it became an instruction to users.
+5. **Seeds 1, 2, 3 gave near-identical "random" deliveries.** Lesson: check your randomness.
+6. **Video seeking failed under the test server.** Lesson: test the real pipeline end to end.
+7. **The Settings form silently refused to save.** A box that only accepted steps of 0.1 cm didn't accept 22.86. Found by tapping through the screens like a user.
+8. **The back arrow never hid.** A style rule beat the browser's "hidden" rule. Found the same way.
+9. **Camera-motion drift.** Small per-frame errors added up to a ball's width. Lesson: avoid chains of estimates; measure against a fixed reference.
+10. **The tracker jumped to pink paving.** Lesson: when two things look alike in one measure (colour proportions), find a measure that separates them (saturation).
+11. **A confidently wrong answer.** The flight fit found an impossible bounce, and all the confidence re-runs agreed with it. Lesson: confidence built on a broken model is worthless; guard the model first.
+12. **A test that tapped the wrong spot.** Chrome numbered this video's frames one step differently from ffmpeg, so the scripted test tapped where the ball *had been*. Lesson: when a test fails, check the test before blaming the code.
 
-## 11. Where to take it next
+## 12. Where to take it next
 
 - **A trained detector (YOLO)** for the ball, stumps and crease, trained in Colab on public cricket datasets plus your own labelled frames, then run in the browser with ONNX Runtime Web. Measure it against the colour tracker with the tracking check.
 - **Wide and no-ball checks:** ball line against a wide marker, and the front foot against the crease.

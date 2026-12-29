@@ -2,39 +2,40 @@
 
 An app that gives LBW decisions is only worth something if we can say **how often it is right**. This page explains how Plumb is measured, shows the results, and is honest about the gaps.
 
-> **The short version.** Film in slow motion (60 fps or more) and Plumb gets about **92–94%** of clear decisions right, with ball speed within about **1–2%**. When it says it is at least 90% sure, it is right **96–98%** of the time. At normal 30 fps video it is noticeably worse: about 1 call in 9 goes the wrong way.
+> **The short version.** Filmed at 60 fps or more, Plumb gets **94–96%** of clear decisions right and the ball speed within about **1–2%**. When it says it is at least 90% sure, it was right **100%** of the time in testing (60 fps and above). It also works on harder videos — TV views, a camera that pans and zooms, only the batter's stumps visible, slowed-down replays — at **91–95%**. Normal 30 fps video is noticeably worse: about 1 call in 13 goes the wrong way.
 
 ---
 
 ## 1. The problem: real clips have no answer key
 
-To measure accuracy you need the true answer for each delivery (a *gold set*). For LBW, nobody knows for sure whether the ball *would have* hit the stumps: even TV ball-tracking is a prediction. So Plumb is measured in three different ways, each covering what the others cannot.
+To measure accuracy you need the true answer for each delivery (a *gold set*). For LBW, nobody knows for sure whether the ball *would have* hit the stumps: even TV ball-tracking is a prediction. So Plumb is measured in four different ways, each covering what the others cannot.
 
 | Layer | What it measures | Where |
 |---|---|---|
-| **Synthetic benchmark** | Decision accuracy and speed error against a known truth, thousands of times | `tests/benchmark.js` |
-| **Browser end-to-end test** | The whole app (real video decoding, seeking, tracking, fitting) on rendered videos | `tests/e2e_browser.py` |
-| **Real-world feedback** | Your agree/disagree votes and 5-tap tracking checks on real games | in the app: *My reviews and accuracy* |
+| **Synthetic benchmark** | Decision accuracy and speed error against a known truth, thousands of times | `tests/benchmark.js`, `tests/benchmark_modes.js` |
+| **Calibration check** | Whether the confidence figure can be trusted | `tests/calibration.js` |
+| **Browser tests** | The whole app (video decoding, seeking, tracking, camera-motion correction, fitting) on rendered videos, plus a tap-through of every screen | `tests/e2e_browser.py`, `tests/ui_flow.py` |
+| **Real-world feedback** | Your agree/disagree votes and 5-tap tracking checks on real games | in the app: *Accuracy* |
 
 ## 2. The synthetic benchmark
 
 `js/plumb-sim.js` is a small physics simulator with a virtual camera:
 
-- The **camera** stands 3 m behind the bowler's stumps, 1.5 m high, zoomed so the far stumps are about 28 px wide in a 1920×1080 frame (like a phone zoomed in about 2×).
-- Each **delivery** gets random speed (70–140 km/h), release point, bounce spot (2–8 m from the stumps), pad position, sideways movement off the pitch, and how much speed and bounce it keeps after pitching. Gravity is 9.81 m/s².
-- The **truth** (pitching, impact, wickets, decision) is computed from the real 3D path with the same LBW rules the app uses.
-- The delivery is **filmed** at 30, 60, 120 or 240 fps, with pixel noise, extra blur at 30 fps and 3% missed detections.
-- Your **five calibration taps** get about 1.5 px of random error, as a real finger would.
+- **Cameras:** a phone 3 m behind the bowler's stumps at chest height, zoomed about 2×; or a TV end-on camera 60 m back and 6 m up with a long zoom.
+- **Deliveries:** random speed (70–140 km/h), release point, bounce spot (2–8 m from the stumps), pad position, sideways movement off the pitch, and how much speed and bounce the ball keeps after pitching. Gravity is 9.81 m/s².
+- **Truth:** pitching, impact, wickets and the decision, computed from the real 3D path with the same LBW rules the app uses.
+- **Filming:** 30, 50, 60, 120 or 240 fps, with pixel noise, extra blur at 30 fps and 3% missed detections. Your **taps** get about 1.5 px of random error.
 
-Then Plumb sees only what the app would see (the tracked dots and the taps), and we compare its answer with the truth. Run it yourself:
+Plumb sees only what the app would see (tracked dots and taps), and its answer is compared with the truth.
 
 ```
-node tests/benchmark.js          # about 3 seconds
+node tests/benchmark.js          # phone camera, 4 frame rates, both methods (~3 s)
+node tests/benchmark_modes.js    # TV views, stumps-only, slowed replays (~3 s)
 ```
 
-### Results (500 deliveries per row)
+### Results: phone camera, 500 deliveries per row
 
-"Clear cases" are deliveries whose true answer is OUT or NOT OUT. "Wrong-way calls" are the worst errors: a true OUT given NOT OUT, or the other way round. Umpire's-call answers are not counted as wrong-way.
+"Clear cases" have a true answer of OUT or NOT OUT. "Wrong-way calls" are the worst errors: a true OUT given NOT OUT, or the reverse.
 
 | Method | Frame rate | Clear cases right | Wrong-way calls | Speed error (median / 90%) | Bounce spot error (median / 90%) |
 |---|---|---|---|---|---|
@@ -42,14 +43,14 @@ node tests/benchmark.js          # about 3 seconds
 | simple | 60 fps | 91.1% | 3.2% | 3.3% / 7.2% | 25 cm / 59 cm |
 | simple | 120 fps | 86.4% | 7.9% | 2.0% / 4.6% | 21 cm / 49 cm |
 | simple | 240 fps | 90.5% | 4.0% | 1.6% / 4.1% | 20 cm / 48 cm |
-| **physics** | 30 fps | **87.7%** | 11.0% | 4.2% / 12.3% | 14 cm / 47 cm |
-| **physics** | 60 fps | **92.2%** | 4.3% | 1.8% / 4.5% | 12 cm / 30 cm |
-| **physics** | 120 fps | **94.1%** | 3.2% | 1.4% / 3.4% | 12 cm / 28 cm |
-| **physics** | 240 fps | **94.2%** | 3.3% | 1.1% / 2.7% | 11 cm / 27 cm |
+| **physics** | 30 fps | **89.0%** | 7.8% | 4.5% / 11.7% | 14 cm / 36 cm |
+| **physics** | 60 fps | **94.4%** | 1.7% | 2.1% / 4.7% | 12 cm / 29 cm |
+| **physics** | 120 fps | **96.2%** | 0.8% | 1.5% / 3.4% | 11 cm / 27 cm |
+| **physics** | 240 fps | **96.0%** | 0.7% | 1.1% / 2.8% | 11 cm / 27 cm |
 
-**This is an A/B test.** "Simple" is the first version: it works in the picture only and has to *guess* how much speed the ball keeps after bouncing. "Physics" fits a real 3D camera and a gravity-correct flight (see LESSONS.md §4–5). Physics wins on decisions at every frame rate and halves the bounce-spot error, so it is the default; the app falls back to simple only when the camera fit fails (about 1% of balls at 60 fps and above).
+**This is an A/B test.** "Simple" is the first version: it works in the picture only and has to *guess* how much speed the ball keeps after bouncing. "Physics" fits a real 3D camera and a gravity-correct flight (LESSONS.md §4–5). Physics wins at every frame rate and more than halves the bounce-spot error, so it is the default.
 
-### Where the errors are: confusion matrices
+### Where the errors are: confusion matrices (physics method)
 
 Rows are the truth, columns are Plumb's answer.
 
@@ -57,89 +58,123 @@ Rows are the truth, columns are Plumb's answer.
 
 | Truth ↓ / Plumb → | OUT | UMPIRE'S CALL | NOT OUT |
 |---|---|---|---|
-| OUT | 64 | 6 | 18 |
-| UMPIRE'S CALL | 6 | 16 | 15 |
-| NOT OUT | 2 | 10 | 363 |
+| OUT | 75 | 7 | 6 |
+| UMPIRE'S CALL | 8 | 20 | 9 |
+| NOT OUT | 2 | 11 | 362 |
 
 **240 fps**
 
 | Truth ↓ / Plumb → | OUT | UMPIRE'S CALL | NOT OUT |
 |---|---|---|---|
-| OUT | 75 | 5 | 12 |
-| UMPIRE'S CALL | 7 | 26 | 15 |
-| NOT OUT | 3 | 6 | 351 |
+| OUT | 86 | 6 | 0 |
+| UMPIRE'S CALL | 10 | 32 | 6 |
+| NOT OUT | 3 | 9 | 348 |
 
-What this shows:
+- **Plumb almost never gives a batter out wrongly:** 2 of 375 true NOT OUTs at 60 fps, 3 of 360 at 240 fps.
+- **At 60 fps and above it rarely misses a real OUT** (6 of 88 at 60 fps, 0 of 92 at 240 fps). At **30 fps it misses many** (35 of 91): blurry, widely spaced dots make the pad's position uncertain, and Plumb then leans to NOT OUT — the benefit of the doubt goes to the batter.
+- **Umpire's call is the hardest class**, as it should be: these balls are by definition within a ball's width of a line.
 
-- **Plumb almost never gives a batter out wrongly.** Of 375 true NOT OUTs at 60 fps, only 2 were given OUT (0.5%).
-- **It misses some real OUTs.** At 60 fps, 18 of 88 true OUTs were given NOT OUT; at 240 fps, 12 of 92. The usual cause is the pad being judged slightly outside the line, or the predicted path clipping instead of hitting. In cricket terms: the benefit of the doubt goes to the batter.
-- **Umpire's call is the hardest class**, as it should be: these balls are by definition within a ball's width of the line.
+### Results: other kinds of video (300 deliveries each)
+
+| Scenario | Clear cases right | Wrong-way calls | Speed error (median) |
+|---|---|---|---|
+| Phone, stumps + markers (12 m) | 95.4% | 1.1% | 2.2% |
+| TV view, both stumps | 91.7% | 5.4% | 2.2% |
+| Phone, batter's stumps only (camera position guessed) | 94.3% | 2.5% | 6.5% |
+| TV view, batter's stumps only (camera position guessed) | 91.4% | 5.8% | 6.2% |
+| TV replay slowed 4x, speed from the TV used | 93.1% | 4.7% | — (taken from TV) |
+
+- **TV view:** a camera far away with a long zoom flattens depth, so it is harder than a phone just behind the bowler.
+- **Batter's stumps only:** Plumb has to *guess* where the camera stands. The test deliberately gets that guess wrong by up to ±50% (phone) or ±40% (TV), as you would in real life. Decisions hold up well; the speed suffers most (6% error), because it depends directly on distances.
+- **Slowed replay:** the video plays 4× slower than real time and Plumb is told only the speed shown on TV. It recovers the slow-motion factor from that and decides correctly 93% of the time.
 
 ## 3. Is the confidence honest? (Calibration)
 
-Plumb shows a confidence figure: it re-runs the decision 120 times with small random errors in the tracked dots and your taps, and reports how often the answer stays the same (LESSONS.md §8). A confidence figure is only useful if it is **calibrated**: when it says "very sure", it should usually be right.
+Plumb's confidence figure comes from re-running the decision 120 times with small random errors in the tracked dots, your taps and (in stumps-only mode) the guessed camera position (LESSONS.md §9). A confidence figure is only useful if it is **calibrated**: when it says "very sure", it should be right.
 
 ```
-node tests/calibration.js        # about 15 seconds
+node tests/calibration.js        # ~15 s
 ```
 
 | When Plumb said it was… | 30 fps | 60 fps | 240 fps |
 |---|---|---|---|
-| very sure (≥ 90%) | 91% right (163 balls) | 98% right (158 balls) | 97% right (163 balls) |
-| fairly sure (60–90%) | 73% right (22 balls) | 53% right (34 balls) | 56% right (27 balls) |
-| unsure (< 60%) | 20% right (15 balls) | 50% right (8 balls) | 30% right (10 balls) |
+| very sure (≥ 90%) | 96% right (165 balls) | 100% right (161 balls) | 100% right (169 balls) |
+| fairly sure (60-90%) | 57% right (23 balls) | 67% right (27 balls) | 74% right (23 balls) |
+| unsure (< 60%) | 42% right (12 balls) | 50% right (12 balls) | 38% right (8 balls) |
 
-**Reading it:** "very sure" really means very sure (97–98% at 60 fps and above), and that covers about 80% of balls. Below 90%, Plumb is right only about half the time, so the confidence is *over-confident* in the middle range. **Practical rule: if confidence is below 90%, treat the review as umpire's call.**
+**Reading it:** "very sure" is trustworthy — 96–100% right — and covers about 80% of balls. The middle band ("fairly sure") is right 57–74% of the time, about what it claims. Below 60%, Plumb is close to guessing, and says so. **Practical rule: below 90% confidence, treat the review as umpire's call** (the result screen says this for you).
 
-**A hypothesis that didn't pan out.** The first guess was that the re-runs assumed taps were more precise than a real finger. Setting the assumed tap error to the true 1.5 px barely changed the table above. So the over-confidence comes from something the re-runs don't vary yet. The next suspect is the ball's sideways movement off the pitch (seam or spin), which the simulator includes but the confidence runs don't. Making the middle range honest is on the roadmap.
+**How this was fixed — a lesson in hypotheses.** The first version was over-confident in the middle band (right only ~50% of the time). The first guess was that the re-runs assumed taps were more precise than a real finger; fixing that **barely changed anything**, so the guess was wrong. The real cause was found later, while debugging a real clip: the flight fit sometimes settled on a *physically impossible* answer (a ball bouncing back towards the bowler) and then every re-run settled there too, so they all "agreed". Adding physics rules to the fit (LESSONS.md §5) fixed both the accuracy and the calibration.
 
-## 4. The browser end-to-end test
+## 4. Browser tests
 
-The benchmark tests the maths in Node. The end-to-end test checks the **whole app in a real browser** (headless Chrome): reading the video, detecting the frame rate, seeking frame by frame, colour tracking on real pixels, the camera fit, the flight fit, the confidence and the review graphics.
+The benchmark tests the maths in Node. The browser tests check **the whole app in real Chrome**.
 
 ```
 pip install playwright
-python3 tests/make_test_video.py 8 60 tests/videos/d8.webm     # renders a synthetic delivery as a real video
+python3 tests/make_test_video.py 9 60 tests/videos/d9.webm             # still camera
+python3 tests/make_test_video.py 9 60 tests/videos/m9.webm --motion    # camera zooms 10% and pans
 python3 tests/e2e_browser.py tests/videos/*.webm
+python3 tests/ui_flow.py tests/videos/m9.webm                          # taps through every screen
 ```
 
-Latest run (60 fps videos):
+Latest run (60 fps, "markers" setup, marked on the after-pad frame):
 
-| Video | Truth | Plumb | Speed (Plumb / truth) | Confidence |
-|---|---|---|---|---|
-| d8 | OUT | OUT | 129.5 / 127.4 km/h | low (OUT 37%) |
-| d9 | OUT | OUT | 132.5 / 130.9 km/h | OUT 87% |
-| d1 | NOT OUT | NOT OUT | 97.9 / 96.2 km/h | NOT OUT 100% |
-| d2 | NOT OUT | NOT OUT | 100.8 / 98.7 km/h | NOT OUT 100% |
-| d3 | UMPIRE'S CALL | UMPIRE'S CALL | 134.2 / 132.3 km/h | UMPIRE'S CALL 93% |
+| Video | Camera | Truth | Plumb | Speed (Plumb / truth) | Confidence |
+|---|---|---|---|---|---|
+| d8 | still | OUT | OUT | 129 / 127 km/h | low (57%) |
+| d9 | still | OUT | OUT | 133 / 131 km/h | 87% |
+| d1 | still | NOT OUT | NOT OUT | 98 / 96 km/h | 100% |
+| d2 | still | NOT OUT | NOT OUT | 101 / 99 km/h | 100% |
+| d3 | still | UMPIRE'S CALL | UMPIRE'S CALL | 134 / 132 km/h | 95% |
+| d12 | still | OUT | OUT | 128 / 126 km/h | low (55%) |
+| m9 | **moving** | OUT | OUT | 133 / 131 km/h | 70% |
+| m12 | **moving** | OUT | NOT OUT | 128 / 126 km/h | low (NOT OUT 48%, OUT 45%) |
+| m2 | **moving** | NOT OUT | NOT OUT | 101 / 99 km/h | 100% |
 
-5 of 5 decisions match. Note d8: right answer, low confidence, which is exactly the situation the calibration table warns about.
+8 of 9 match. Camera movement was detected on every moving video and on none of the still ones. The miss (m12) is a delivery that hits the pad only 4 cm inside the line: even filmed with a still camera (d12), Plumb rates it close (55%). With a moving camera it tips to a coin-flip — and the confidence shows that honestly.
 
-## 5. Real-world evaluation (your games)
+## 5. A real clip
 
-Synthetic tests can't capture everything about real turf: shadows, a ball that looks like someone's shirt, a shaky friend holding the phone. So the app collects two kinds of real feedback, stored only on your phone:
+The clip that started this project: kids in a Delhi courtyard, plastic stumps, a red ball, a handheld phone that **zooms in about 11% and pans** during the delivery, and **no bowler's stumps in view**. Run through the full browser app in *batter's stumps only* mode, with motion correction:
 
-1. **Agree / Disagree** after each review. Over many reviews this gives an *agreement rate*, split by confidence ("when Plumb was ≥ 90% sure, you agreed X% of the time"). This is the human-feedback loop: the cases where you disagree are the ones to study and improve.
-2. **Tracking check (5 taps):** you tap the real ball in 5 random frames and Plumb measures how far its tracking was from your tap. That gives a real, measured tracking error in pixels and in ball widths: a tiny gold set built by you.
+- **Tracking:** within 1–4 px of an independent OpenCV track on every frame up to the pad.
+- **Camera motion:** zoom 1.113 and shift (−108.4, −29.1) px between frames 195 and 225 — OpenCV's own estimate is 1.113 and (−108.9, −29.4).
+- **Decision: NOT OUT, low confidence (78–90% across different guesses of camera position and pitch length) → umpire's call.** The pad was very close to the off-stump line. The original video's own caption was "Looks close… out?", and a manual review gave "very marginal".
+- **The flight did not fit a clean gravity path** (the ball is a light tennis-type ball, slowed a lot by the air), so Plumb used its simpler method and **said so on screen**. Before this rule, the physics fit returned a wrong answer at 100% confidence — the most dangerous kind of error, now guarded against.
 
-*My reviews and accuracy* shows both; *Export my data* saves them as JSON so you can analyse them (or add them to this page).
+## 6. Real-world evaluation (your games)
 
-## 6. What these numbers do not cover (limitations)
+The app collects two kinds of real feedback, stored only on your phone:
 
-- **Synthetic is not real.** The simulator has no shadows, no lookalike colours, no wind and no swing in the air. Real accuracy will be lower until it is measured on real clips (section 5).
-- **The camera must not move.** Plumb assumes a fixed phone. Panning or zooming during the delivery breaks the geometry.
-- **The batter can hide the ball.** If the ball is hidden behind the batter before it reaches the pad, the impact point is less certain.
-- **The pitch must be roughly flat**, and your pitch length and near-point distance must be right: 1 m wrong in 20 m makes the speed about 5% wrong.
-- **One camera judges depth poorly.** The physics fit recovers depth from gravity, but how far the pad is from the stumps is still the least certain number in the whole review.
-- **It is not official DRS.** Treat it as a well-measured second opinion for friendly games.
+1. **Agree / Disagree** after each review → an agreement rate, split by confidence ("when Plumb was ≥ 90% sure, you agreed X% of the time"). The disagreements show where to improve.
+2. **Tracking check (5 taps):** you tap the real ball in 5 random frames and Plumb measures how far its tracking was — a measured tracking error from a tiny gold set built by you.
 
-## 7. Bugs this evaluation caught
+*Accuracy* shows both; *Export my data* saves them as JSON.
 
-Every one of these was found by the benchmark or the browser test, not by looking at the code (details in LESSONS.md §10):
+## 7. What these numbers do not cover (limitations)
 
-1. The simulator's camera filmed upside down (a sign error); every early result was nonsense.
-2. The bounce often happens *between* two frames; the first rule needed a rise on the very next frame and missed it.
-3. Curve fitting on raw times like 0.81, 0.82 s was numerically unstable and invented false "impacts".
-4. The release was out of shot, so the clock started late and speeds read 15% high.
-5. The random-number seeds 1, 2, 3… gave nearly identical deliveries, so tests looked more varied than they were.
-6. In the browser, the test server could not seek inside video files, so every frame was frame 0.
+- **Synthetic is not real.** No shadows, no lookalike colours, no air drag, no swing. Real accuracy will be lower until measured on real clips (section 6).
+- **Light balls** (tennis, plastic) slow down a lot in the air and don't follow a clean gravity path; Plumb then falls back to its simpler, less precise method.
+- **Batter's-stumps-only** depends on a guess of where the camera stood; enter it as well as you can.
+- **The batter can hide the ball.** If it disappears behind the batter before the pad, the impact point is less certain.
+- **Camera-motion correction needs background texture** (ground, wall, crowd). A plain sky or a blank wall gives it little to hold on to.
+- **TV slow-motion:** the speed shown on TV is the release speed; Plumb assumes its average over the flight is about 5% lower.
+- **It is not official DRS.** Read it as a well-measured second opinion.
+
+## 8. Bugs this evaluation caught
+
+Each was found by a test or a measurement, not by reading the code (details in LESSONS.md §11):
+
+1. The simulator's camera filmed upside down.
+2. Bounces between frames were missed.
+3. Curve fits on raw times were unstable and invented false impacts.
+4. The release was out of shot, so speeds read 15% high.
+5. Random seeds 1, 2, 3… gave near-identical "random" deliveries.
+6. The test server could not seek inside videos, so every frame was frame 0.
+7. The Settings form silently refused to save (a 0.1 cm step that 22.86 isn't a multiple of).
+8. The back arrow never hid (a style rule overrode the hidden attribute).
+9. Chaining frame-to-frame camera motion drifted by ~1 px per frame; matching every frame to one reference fixed it.
+10. On pink paving, the tracker jumped from a red ball to the paving; adding colour *saturation* fixed it.
+11. The flight fit could land on a ball bouncing back towards the bowler, at 100% confidence; physics rules and a fit-quality gate fixed it.
+12. Chrome numbers video frames one step differently from ffmpeg in some files: our scripted test tapped where the ball *was*, not where it *is* — a test bug, not an app bug, but a reminder to check the test before blaming the code.

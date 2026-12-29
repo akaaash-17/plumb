@@ -139,140 +139,136 @@
     "fps": 30,
     "method": "physics",
     "methods": {
-      "physics": 443,
-      "simple": 57
+      "physics": 500
     },
     "n": 500,
     "conf": {
       "OUT": {
-        "OUT": 39,
-        "UMPIRE'S CALL": 2,
-        "NOT OUT": 50,
+        "OUT": 49,
+        "UMPIRE'S CALL": 7,
+        "NOT OUT": 35,
         "FAILED": 0
       },
       "UMPIRE'S CALL": {
         "OUT": 4,
-        "UMPIRE'S CALL": 7,
-        "NOT OUT": 25,
+        "UMPIRE'S CALL": 11,
+        "NOT OUT": 21,
         "FAILED": 0
       },
       "NOT OUT": {
         "OUT": 1,
-        "UMPIRE'S CALL": 4,
-        "NOT OUT": 368,
+        "UMPIRE'S CALL": 8,
+        "NOT OUT": 364,
         "FAILED": 0
       }
     },
-    "clearCaseAccuracy": 0.8771551724137931,
-    "wrongWayRate": 0.10991379310344827,
-    "speedErrMedian": 0.042309523085871534,
-    "speedErrP90": 0.12276447346165728,
-    "bounceErrMedianCm": 13.966736861599745,
-    "bounceErrP90Cm": 47.11268166004041
+    "clearCaseAccuracy": 0.8900862068965517,
+    "wrongWayRate": 0.07758620689655173,
+    "speedErrMedian": 0.04476086809736371,
+    "speedErrP90": 0.11705992226386931,
+    "bounceErrMedianCm": 14.18612377336288,
+    "bounceErrP90Cm": 36.0437206188156
   },
   {
     "fps": 60,
     "method": "physics",
     "methods": {
-      "physics": 494,
-      "simple": 6
-    },
-    "n": 500,
-    "conf": {
-      "OUT": {
-        "OUT": 64,
-        "UMPIRE'S CALL": 6,
-        "NOT OUT": 18,
-        "FAILED": 0
-      },
-      "UMPIRE'S CALL": {
-        "OUT": 6,
-        "UMPIRE'S CALL": 16,
-        "NOT OUT": 15,
-        "FAILED": 0
-      },
-      "NOT OUT": {
-        "OUT": 2,
-        "UMPIRE'S CALL": 10,
-        "NOT OUT": 363,
-        "FAILED": 0
-      }
-    },
-    "clearCaseAccuracy": 0.9222462203023758,
-    "wrongWayRate": 0.04319654427645788,
-    "speedErrMedian": 0.018326410274046644,
-    "speedErrP90": 0.0454019577287763,
-    "bounceErrMedianCm": 11.66466472216308,
-    "bounceErrP90Cm": 29.708205298331308
-  },
-  {
-    "fps": 120,
-    "method": "physics",
-    "methods": {
-      "physics": 494,
-      "simple": 6
-    },
-    "n": 500,
-    "conf": {
-      "OUT": {
-        "OUT": 77,
-        "UMPIRE'S CALL": 9,
-        "NOT OUT": 12,
-        "FAILED": 0
-      },
-      "UMPIRE'S CALL": {
-        "OUT": 1,
-        "UMPIRE'S CALL": 18,
-        "NOT OUT": 10,
-        "FAILED": 0
-      },
-      "NOT OUT": {
-        "OUT": 3,
-        "UMPIRE'S CALL": 4,
-        "NOT OUT": 366,
-        "FAILED": 0
-      }
-    },
-    "clearCaseAccuracy": 0.940552016985138,
-    "wrongWayRate": 0.03184713375796178,
-    "speedErrMedian": 0.013823620412114834,
-    "speedErrP90": 0.033574161107084055,
-    "bounceErrMedianCm": 11.959641090709185,
-    "bounceErrP90Cm": 27.780194725175605
-  },
-  {
-    "fps": 240,
-    "method": "physics",
-    "methods": {
-      "physics": 499,
-      "simple": 1
+      "physics": 500
     },
     "n": 500,
     "conf": {
       "OUT": {
         "OUT": 75,
-        "UMPIRE'S CALL": 5,
-        "NOT OUT": 12,
+        "UMPIRE'S CALL": 7,
+        "NOT OUT": 6,
         "FAILED": 0
       },
       "UMPIRE'S CALL": {
-        "OUT": 7,
-        "UMPIRE'S CALL": 26,
-        "NOT OUT": 15,
+        "OUT": 8,
+        "UMPIRE'S CALL": 20,
+        "NOT OUT": 9,
+        "FAILED": 0
+      },
+      "NOT OUT": {
+        "OUT": 2,
+        "UMPIRE'S CALL": 11,
+        "NOT OUT": 362,
+        "FAILED": 0
+      }
+    },
+    "clearCaseAccuracy": 0.9438444924406048,
+    "wrongWayRate": 0.017278617710583154,
+    "speedErrMedian": 0.020594977767693062,
+    "speedErrP90": 0.046550065751198466,
+    "bounceErrMedianCm": 11.819568055189308,
+    "bounceErrP90Cm": 28.633323583320074
+  },
+  {
+    "fps": 120,
+    "method": "physics",
+    "methods": {
+      "physics": 500
+    },
+    "n": 500,
+    "conf": {
+      "OUT": {
+        "OUT": 88,
+        "UMPIRE'S CALL": 9,
+        "NOT OUT": 1,
+        "FAILED": 0
+      },
+      "UMPIRE'S CALL": {
+        "OUT": 2,
+        "UMPIRE'S CALL": 18,
+        "NOT OUT": 9,
         "FAILED": 0
       },
       "NOT OUT": {
         "OUT": 3,
-        "UMPIRE'S CALL": 6,
-        "NOT OUT": 351,
+        "UMPIRE'S CALL": 5,
+        "NOT OUT": 365,
         "FAILED": 0
       }
     },
-    "clearCaseAccuracy": 0.9424778761061947,
-    "wrongWayRate": 0.033185840707964605,
-    "speedErrMedian": 0.010758107798735669,
-    "speedErrP90": 0.027270452587124964,
+    "clearCaseAccuracy": 0.9617834394904459,
+    "wrongWayRate": 0.008492569002123142,
+    "speedErrMedian": 0.014500726029888519,
+    "speedErrP90": 0.033985879581327635,
+    "bounceErrMedianCm": 11.303267548955503,
+    "bounceErrP90Cm": 27.01625922400685
+  },
+  {
+    "fps": 240,
+    "method": "physics",
+    "methods": {
+      "physics": 500
+    },
+    "n": 500,
+    "conf": {
+      "OUT": {
+        "OUT": 86,
+        "UMPIRE'S CALL": 6,
+        "NOT OUT": 0,
+        "FAILED": 0
+      },
+      "UMPIRE'S CALL": {
+        "OUT": 10,
+        "UMPIRE'S CALL": 32,
+        "NOT OUT": 6,
+        "FAILED": 0
+      },
+      "NOT OUT": {
+        "OUT": 3,
+        "UMPIRE'S CALL": 9,
+        "NOT OUT": 348,
+        "FAILED": 0
+      }
+    },
+    "clearCaseAccuracy": 0.9601769911504425,
+    "wrongWayRate": 0.00663716814159292,
+    "speedErrMedian": 0.010888548041713873,
+    "speedErrP90": 0.028090176039790315,
     "bounceErrMedianCm": 11.17359257219657,
-    "bounceErrP90Cm": 26.886753000025966
+    "bounceErrP90Cm": 27.493883147816994
   }
 ]

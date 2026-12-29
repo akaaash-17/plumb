@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "test": "node tests/test_core.js",
-    "bench": "node tests/benchmark.js",
+    "bench": "node tests/benchmark.js && node tests/benchmark_modes.js",
     "calibration": "node tests/calibration.js",
     "serve": "python3 -m http.server 8000"
   }

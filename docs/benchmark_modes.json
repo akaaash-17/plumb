@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Phone, stumps + markers (12 m)",
+    "n": 300,
+    "fails": 0,
+    "clearCaseAccuracy": 0.9537366548042705,
+    "wrongWayRate": 0.010676156583629894,
+    "speedErrMedian": 0.022440640233740997
+  },
+  {
+    "name": "TV view, both stumps",
+    "n": 300,
+    "fails": 0,
+    "clearCaseAccuracy": 0.9166666666666666,
+    "wrongWayRate": 0.05434782608695652,
+    "speedErrMedian": 0.0222247947628725
+  },
+  {
+    "name": "Phone, batter's stumps only (camera position guessed)",
+    "n": 300,
+    "fails": 0,
+    "clearCaseAccuracy": 0.9430604982206405,
+    "wrongWayRate": 0.02491103202846975,
+    "speedErrMedian": 0.06528675047532934
+  },
+  {
+    "name": "TV view, batter's stumps only (camera position guessed)",
+    "n": 300,
+    "fails": 0,
+    "clearCaseAccuracy": 0.9136690647482014,
+    "wrongWayRate": 0.05755395683453238,
+    "speedErrMedian": 0.062092687761346604
+  },
+  {
+    "name": "TV replay slowed 4x, speed from the TV used",
+    "n": 300,
+    "fails": 0,
+    "clearCaseAccuracy": 0.9314079422382672,
+    "wrongWayRate": 0.04693140794223827,
+    "speedErrMedian": null
+  }
+]

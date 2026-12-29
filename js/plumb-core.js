@@ -128,9 +128,22 @@
    *   nearR/nearL = the same two lines, nearer the camera, at a known distance
    *   top        = top of the batter's stumps
    */
+  /**
+   * Three ways to set up, depending on what the video shows:
+   *   'stumps'  : both sets of stumps visible (typical TV view). Near taps are
+   *               the bowler's stumps, so the near distance = pitch length.
+   *   'markers' : batter's stumps + two markers at a measured distance.
+   *   'single'  : only the batter's stumps. Works on almost any video, but we
+   *               must ASSUME roughly where the camera is (settings
+   *               cameraBehind / cameraHeight), so it is less precise.
+   */
+  function nearDistanceFor(s) { return s.calMode === 'stumps' ? s.pitchLength : s.nearDistance; }
+
   function makeCalibration(taps, settings, camInit) {
     const s = Object.assign({}, DEFAULTS, settings || {});
-    const w = s.stumpWidth, D = s.nearDistance;
+    const w = s.stumpWidth;
+    if (s.calMode === 'single') return makeSingleCalibration(taps, s, camInit);
+    const D = nearDistanceFor(s);
     const src = [taps.farL, taps.farR, taps.nearR, taps.nearL];
     const dst = [[-w / 2, 0], [w / 2, 0], [w / 2, D], [-w / 2, D]];
     const H = homography(src, dst);          // image  -> ground
@@ -139,20 +152,60 @@
     const baseY = (taps.farL[1] + taps.farR[1]) / 2;
     const wicketPx = Math.hypot(taps.farR[0] - taps.farL[0], taps.farR[1] - taps.farL[1]);
     const cal = {
-      H, Hinv, taps,
+      H, Hinv, taps, mode: s.calMode || 'markers', nearDistance: D,
       wicket: { x0: Math.min(taps.farL[0], taps.farR[0]), x1: Math.max(taps.farL[0], taps.farR[0]), yTop: taps.top[1], yBase: baseY },
       pxPerMetreAtStumps: wicketPx / w,
       cam: null,
     };
     // The full camera needs the picture size (to know where the centre is).
     if (s.imageW && s.imageH) {
-      const cam = fitCamera(taps, s, s.imageW, s.imageH, camInit);
+      const cam = fitCamera(taps, Object.assign({}, s, { nearDistance: D }), s.imageW, s.imageH, camInit);
       // Only trust it if it explains the taps to within a few pixels and
       // the phone ends up behind the near points, above the ground.
       if (cam && cam.rms < Math.max(3, 0.15 * wicketPx) && cam.C[1] > D && cam.C[2] > 0.1) cal.cam = cam;
     }
     return cal;
   }
+
+  // Batter's stumps only: three taps (two stump bases and the top) cannot
+  // pin down the camera alone, so we fix its position from the settings
+  // and fit only its zoom and direction. Then the ground mapping is made
+  // from the camera instead of from taps.
+  function makeSingleCalibration(taps, s, camInit) {
+    if (!s.imageW || !s.imageH) return null;
+    const w = s.stumpWidth, W = s.imageW, H = s.imageH;
+    const C = [0, s.pitchLength + s.cameraBehind, s.cameraHeight];
+    const world = [[-w / 2, 0, 0], [w / 2, 0, 0], [0, 0, s.stumpHeight]];
+    const img = [taps.farL, taps.farR, taps.top];
+    const full = (q) => [q[0], C[0], C[1], C[2], q[1], q[2], q[3]];
+    const res = (q) => {
+      if (q[0] <= 50) return [1e4, 1e4, 1e4, 1e4, 1e4, 1e4];
+      const cam = cameraFromParams(full(q), W, H);
+      const out = [];
+      for (let i = 0; i < 3; i++) { const p = cam.project(world[i]); out.push(p[0] - img[i][0], p[1] - img[i][1]); }
+      return out;
+    };
+    const wicketPx = Math.hypot(taps.farR[0] - taps.farL[0], taps.farR[1] - taps.farL[1]);
+    const f0 = wicketPx * C[1] / w;
+    const cxImg = (taps.farL[0] + taps.farR[0]) / 2, cyImg = (taps.farL[1] + taps.farR[1]) / 2;
+    const q0 = camInit ? [camInit[0], camInit[4], camInit[5], camInit[6]]
+      : [f0, -Math.atan((cxImg - W / 2) / f0), Math.atan(C[2] / C[1]) - Math.atan((cyImg - H / 2) / f0), 0];
+    const fit = lm(res, q0, { iters: camInit ? 30 : 80, steps: [1e-3 * q0[0], 1e-7, 1e-7, 1e-7] });
+    const cam = cameraFromParams(full(fit.p), W, H);
+    cam.rms = fit.rms; cam.assumed = true;
+    // Ground mapping from the camera: project four ground points and solve.
+    const g = [[-w / 2, 0], [w / 2, 0], [w / 2, s.pitchLength * 0.6], [-w / 2, s.pitchLength * 0.6]];
+    const im = g.map(p => cam.project([p[0], p[1], 0]));
+    const Hm = homography(im, g), Hinv = Hm && invert3(Hm);
+    if (!Hm || !Hinv) return null;
+    return {
+      H: Hm, Hinv, taps, mode: 'single', nearDistance: s.pitchLength * 0.6,
+      wicket: { x0: Math.min(taps.farL[0], taps.farR[0]), x1: Math.max(taps.farL[0], taps.farR[0]), yTop: taps.top[1], yBase: cyImg },
+      pxPerMetreAtStumps: wicketPx / w,
+      cam: fit.rms < Math.max(3, 0.15 * wicketPx) ? cam : null,
+    };
+  }
+
   const toGround = (cal, p) => applyH(cal.H, p);
   const toImage = (cal, g) => applyH(cal.Hinv, g);
 
@@ -294,6 +347,23 @@
     return [q[0] + q[6] * u, q[1] + q[7] * u, R + q[8] * u - 0.5 * GRAV * u * u];
   }
 
+  // Rule out answers that physics forbids. One camera sees "moving away
+  // and rising" and "moving closer and rising" almost the same, so the fit
+  // could otherwise land on a ball that bounces back towards the bowler.
+  // These extra "errors" are zero for sensible answers and grow quickly
+  // for impossible ones: the ball must travel towards the batter before
+  // AND after the bounce, keep most of its pace, and go upwards after it.
+  function physicsPenalty(q) {
+    const out = [];
+    const push = (v) => out.push(v > 0 ? 30 * v : 0);
+    push(q[4] + 3);              // before the bounce: towards the batter, at least 3 m/s
+    push(q[7] + 3);              // after the bounce: still towards the batter
+    push(q[7] / q[4] - 1.0);     // can't speed up off the pitch
+    push(0.4 - q[7] / q[4]);     // keeps at least 40% of its pace
+    push(-q[8]);                 // goes up after bouncing
+    return out;
+  }
+
   function fitFlight(P, ev, cam, s, bounceGround, tB0) {
     const R = s.ballDiameter / 2;
     const pts = P.slice(0, ev.impact + 1);
@@ -311,10 +381,17 @@
         const sig = Math.max(0.7, 0.3 * (p.r || 2));      // trust small, sharp dots more
         out.push((im[0] - p.x) / sig, (im[1] - p.y) / sig);
       }
-      return out;
+      return out.concat(physicsPenalty(q));
     };
-    const fit = lm(res, q0, { iters: 100, steps: [1e-5, 1e-5, 1e-6, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5] });
-    return { q: fit.p, rms: fit.rms, R };
+    // Try a few starting guesses for the bounce (how much pace it keeps)
+    // and keep the best: a cheap guard against settling in the wrong valley.
+    let best = null;
+    for (const keep of [0.8, 0.6, 0.95]) {
+      const qs = q0.slice(); qs[7] = q0[4] * keep;
+      const fit = lm(res, qs, { iters: 100, steps: [1e-5, 1e-5, 1e-6, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5] });
+      if (!best || fit.cost < best.cost) best = fit;
+    }
+    return { q: best.p, rms: best.rms, R };
   }
 
   function fitFullToss(P, ev, cam, s) {
@@ -343,6 +420,7 @@
   // that colour, group touching pixels into blobs, and pick the blob
   // that best matches the expected size and position.
 
+  function sat(r, g, b) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx > 0 ? (mx - mn) / mx : 0; }
   function chroma(r, g, b) {
     const s = r + g + b + 1;
     return [r / s, g / s, b / s, s / 3];
@@ -358,6 +436,7 @@
       this.W = (opts && opts.width) || 1e9;
       this.H = (opts && opts.height) || 1e9;
       this.target = null;
+      this.minSat = 0;
       this.hist = [];
       this.misses = 0;
     }
@@ -366,6 +445,11 @@
       const rs = [], gs = [], bs = [];
       for (let i = 0; i < reg.width * reg.height; i++) { rs.push(reg.data[i * 4]); gs.push(reg.data[i * 4 + 1]); bs.push(reg.data[i * 4 + 2]); }
       this.target = chroma(median(rs), median(gs), median(bs));
+      // Saturation = how deep the colour is (0 = grey, 1 = pure colour).
+      // A ball's red is deep; pink paving or skin with similar proportions is
+      // washed out. Requiring enough saturation tells them apart.
+      this.targetSat = sat(median(rs), median(gs), median(bs));
+      this.minSat = Math.max(0.2, 0.55 * this.targetSat);
       this.hist = [{ x, y, r: 12 }];
       const d = this.detect(getRegion, { x, y }, 40);
       if (d) this.hist = [d];
@@ -410,7 +494,7 @@
         const c = chroma(data[k * 4], data[k * 4 + 1], data[k * 4 + 2]);
         const dist = Math.abs(c[0] - T[0]) + Math.abs(c[1] - T[1]) + Math.abs(c[2] - T[2]);
         const lr = c[3] / (T[3] + 1);
-        if (dist < this.tol && lr > 0.4 && lr < 2.5) mask[k] = 1;
+        if (dist < this.tol && lr > 0.4 && lr < 2.5 && sat(data[k * 4], data[k * 4 + 1], data[k * 4 + 2]) >= this.minSat) mask[k] = 1;
       }
       // Group touching pixels into blobs (connected components).
       const seen = new Uint8Array(ww * hh), blobs = [], stack = [];
@@ -453,6 +537,237 @@
       }
       return { data: out, width: w, height: h };
     };
+  }
+
+  // ------------------------------------------------------------------
+  // 3b. Camera motion: undo panning and zooming
+  // ------------------------------------------------------------------
+  // TV cameras and handheld phones move during a delivery. If we ignore
+  // that, the ball's path is distorted. The fix:
+  //  1. In one frame, pick small textured patches of background (corners,
+  //     edges) — they belong to the ground and walls, which don't move.
+  //  2. Find each patch in the next frame by sliding it around and
+  //     comparing pixels (block matching).
+  //  3. Some patches sit on moving players. RANSAC ("random sample
+  //     consensus") tries many small random sets of matches and keeps the
+  //     camera movement that most patches agree with, ignoring the rest.
+  //  4. Chain the movements frame by frame so every frame can be mapped
+  //     back to the frame you marked the pitch on.
+  // The movement is a "similarity": zoom, small rotation and shift.
+  //   x' = a·x − b·y + tx,   y' = b·x + a·y + ty
+
+  // Greyscale at half resolution: enough detail for background, 4x faster.
+  function toGray(img, step) {
+    step = step || 2;
+    const W = Math.floor(img.width / step), H = Math.floor(img.height / step), g = new Float32Array(W * H), d = img.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = ((y * step) * img.width + x * step) * 4;
+      g[y * W + x] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    }
+    return { g, W, H, step };
+  }
+
+  // Corner-ness of a patch (Shi–Tomasi): high when the patch has strong
+  // edges in two directions, so it can be found again precisely.
+  function cornerScore(G, cx, cy, r) {
+    let sxx = 0, syy = 0, sxy = 0;
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      const i = y * G.W + x;
+      const gx = G.g[i + 1] - G.g[i - 1], gy = G.g[i + G.W] - G.g[i - G.W];
+      sxx += gx * gx; syy += gy * gy; sxy += gx * gy;
+    }
+    const tr = sxx + syy, det = sxx * syy - sxy * sxy;
+    return tr / 2 - Math.sqrt(Math.max(0, tr * tr / 4 - det));
+  }
+
+  function pickPatches(G, r, avoid) {
+    const out = [], nx = 8, ny = 5, m = 24;
+    for (let gy = 0; gy < ny; gy++) for (let gx = 0; gx < nx; gx++) {
+      let best = null;
+      const x0 = m + Math.floor(gx * (G.W - 2 * m) / nx), x1 = m + Math.floor((gx + 1) * (G.W - 2 * m) / nx);
+      const y0 = m + Math.floor(gy * (G.H - 2 * m) / ny), y1 = m + Math.floor((gy + 1) * (G.H - 2 * m) / ny);
+      for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) {
+        if (avoid && Math.hypot(x * G.step - avoid.x, y * G.step - avoid.y) < avoid.r) continue;
+        const sc = cornerScore(G, x, y, r);
+        if (!best || sc > best.sc) best = { x, y, sc };
+      }
+      if (best && best.sc > 50) out.push(best);
+    }
+    return out.sort((a, b) => b.sc - a.sc).slice(0, 24);
+  }
+
+  // Zero-mean sum of squared differences: how different two patches look,
+  // ignoring overall brightness changes. Lower = better match.
+  function matchPatch(A, B, ax, ay, px, py, r, R) {
+    let mA = 0; const n = (2 * r + 1) * (2 * r + 1);
+    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) mA += A.g[(ay + y) * A.W + ax + x];
+    mA /= n;
+    const costs = new Float32Array((2 * R + 1) * (2 * R + 1)).fill(Infinity);
+    let best = Infinity, bx = 0, by = 0;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const cx = px + dx, cy = py + dy;
+      if (cx - r < 1 || cy - r < 1 || cx + r >= B.W - 1 || cy + r >= B.H - 1) continue;
+      let mB = 0;
+      for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) mB += B.g[(cy + y) * B.W + cx + x];
+      mB /= n;
+      let c = 0;
+      for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+        const d = (A.g[(ay + y) * A.W + ax + x] - mA) - (B.g[(cy + y) * B.W + cx + x] - mB);
+        c += d * d;
+        if (c > best) break;
+      }
+      costs[(dy + R) * (2 * R + 1) + dx + R] = c;
+      if (c < best) { best = c; bx = dx; by = dy; }
+    }
+    if (!isFinite(best)) return null;
+    // Sub-pixel: fit a parabola through the best cost and its neighbours.
+    const at = (dx, dy) => (Math.abs(dx) > R || Math.abs(dy) > R) ? Infinity : costs[(dy + R) * (2 * R + 1) + dx + R];
+    const sub = (cm, c0, cp) => (isFinite(cm) && isFinite(cp) && cm + cp - 2 * c0 > 0) ? 0.5 * (cm - cp) / (cm + cp - 2 * c0) : 0;
+    const ox = sub(at(bx - 1, by), best, at(bx + 1, by)), oy = sub(at(bx, by - 1), best, at(bx, by + 1));
+    return { x: px + bx + ox, y: py + by + oy, cost: best / n };
+  }
+
+  // Bilinear sample: the value between pixels, blended from the four around it.
+  function sampleBilinear(G, x, y) {
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, i = y0 * G.W + x0;
+    return (G.g[i] * (1 - fx) + G.g[i + 1] * fx) * (1 - fy) + (G.g[i + G.W] * (1 - fx) + G.g[i + G.W + 1] * fx) * fy;
+  }
+  // Like matchPatch, but the patch is stretched by the current zoom guess
+  // (a, b of the similarity) so it still lines up after the camera zooms.
+  function matchPatchWarp(A, B, ax, ay, M, r, R) {
+    const n = (2 * r + 1) * (2 * r + 1), a = M[0], b = M[1];
+    const c0 = applySim(M, [ax, ay]);
+    let mA = 0; const tA = new Float32Array(n); let k = 0;
+    for (let v = -r; v <= r; v++) for (let u = -r; u <= r; u++) { const val = A.g[(ay + v) * A.W + ax + u]; tA[k++] = val; mA += val; }
+    mA /= n;
+    const ext = (r + R + 2) * Math.max(1, Math.hypot(a, b));
+    if (c0[0] - ext < 1 || c0[1] - ext < 1 || c0[0] + ext >= B.W - 2 || c0[1] + ext >= B.H - 2) return null;
+    const side = 2 * R + 1, costs = new Float32Array(side * side);
+    let best = Infinity, bx = 0, by = 0;
+    const tB = new Float32Array(n);
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      let mB = 0; k = 0;
+      for (let v = -r; v <= r; v++) for (let u = -r; u <= r; u++) {
+        const val = sampleBilinear(B, c0[0] + dx + a * u - b * v, c0[1] + dy + b * u + a * v);
+        tB[k++] = val; mB += val;
+      }
+      mB /= n;
+      let c = 0;
+      for (k = 0; k < n; k++) { const d = (tA[k] - mA) - (tB[k] - mB); c += d * d; }
+      costs[(dy + R) * side + dx + R] = c;
+      if (c < best) { best = c; bx = dx; by = dy; }
+    }
+    const at = (dx, dy) => (Math.abs(dx) > R || Math.abs(dy) > R) ? Infinity : costs[(dy + R) * side + dx + R];
+    const sub = (cm, cc, cp) => (isFinite(cm) && isFinite(cp) && cm + cp - 2 * cc > 0) ? 0.5 * (cm - cp) / (cm + cp - 2 * cc) : 0;
+    const ox = sub(at(bx - 1, by), best, at(bx + 1, by)), oy = sub(at(bx, by - 1), best, at(bx, by + 1));
+    return { x: c0[0] + bx + ox, y: c0[1] + by + oy, cost: best / n };
+  }
+
+  /**
+   * MotionTracker: give it the reference frame once; then for each later
+   * frame it returns the similarity mapping reference pixels -> that frame.
+   * Each frame is matched DIRECTLY against the reference (using the last
+   * answer as a starting guess), so small errors never pile up.
+   */
+  class MotionTracker {
+    constructor(refImg, opts) {
+      this.o = Object.assign({ r: 8, R: 8 }, opts || {});
+      this.A = toGray(refImg, 2); this.AF = toGray(refImg, 1);
+      this.patches = pickPatches(this.A, this.o.r, this.o.avoid);
+      this.M = IDENTITY_SIM.slice();
+      this.ok = this.patches.length >= 6;
+    }
+    track(img) {
+      if (!this.ok) return { M: null, inliers: 0 };
+      const B = toGray(img, 2), BF = toGray(img, 1), st = this.A.step, r = this.o.r;
+      const Mh = [this.M[0], this.M[1], this.M[2] / st, this.M[3] / st];
+      const P = [], Q = [];
+      for (const pt of this.patches) {
+        const m = matchPatchWarp(this.A, B, pt.x, pt.y, Mh, r, this.o.R);
+        if (!m) continue;
+        // refine at full resolution around the coarse answer
+        const Mf = [this.M[0], this.M[1], m.x * st - (this.M[0] * pt.x * st - this.M[1] * pt.y * st), m.y * st - (this.M[1] * pt.x * st + this.M[0] * pt.y * st)];
+        const mf = matchPatchWarp(this.AF, BF, pt.x * st, pt.y * st, Mf, 2 * r, 2);
+        P.push([pt.x * st, pt.y * st]);
+        Q.push(mf ? [mf.x, mf.y] : [m.x * st, m.y * st]);
+      }
+      if (P.length < 5) return { M: null, inliers: 0, total: P.length };
+      const rand = rng(P.length * 104729 + 7);
+      let bestIn = [];
+      for (let it = 0; it < 150; it++) {
+        const i = Math.floor(rand() * P.length), j = Math.floor(rand() * P.length);
+        if (i === j) continue;
+        const M = fitSimilarity([P[i], P[j]], [Q[i], Q[j]]);
+        if (!M) continue;
+        const inl = [];
+        for (let k = 0; k < P.length; k++) { const q = applySim(M, P[k]); if (Math.hypot(q[0] - Q[k][0], q[1] - Q[k][1]) < 1.5) inl.push(k); }
+        if (inl.length > bestIn.length) bestIn = inl;
+      }
+      if (bestIn.length < 5) return { M: null, inliers: bestIn.length, total: P.length };
+      const M = fitSimilarity(bestIn.map(k => P[k]), bestIn.map(k => Q[k]));
+      if (!M) return { M: null, inliers: 0, total: P.length };
+      this.M = M;
+      return { M, inliers: bestIn.length, total: P.length };
+    }
+  }
+
+  // Similarity from point pairs (least squares). M = [a, b, tx, ty].
+  function fitSimilarity(P, Q) {
+    const A = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], v = [0, 0, 0, 0];
+    for (let i = 0; i < P.length; i++) {
+      const [x, y] = P[i], [u, w] = Q[i];
+      const r1 = [x, -y, 1, 0], r2 = [y, x, 0, 1];
+      for (let a = 0; a < 4; a++) { v[a] += r1[a] * u + r2[a] * w; for (let b = 0; b < 4; b++) A[a][b] += r1[a] * r1[b] + r2[a] * r2[b]; }
+    }
+    return solve(A, v);
+  }
+  const applySim = (M, p) => [M[0] * p[0] - M[1] * p[1] + M[2], M[1] * p[0] + M[0] * p[1] + M[3]];
+  // Compose: first M1, then M2.
+  const composeSim = (M2, M1) => [M2[0] * M1[0] - M2[1] * M1[1], M2[1] * M1[0] + M2[0] * M1[1], applySim(M2, [M1[2], M1[3]])[0], applySim(M2, [M1[2], M1[3]])[1]];
+  const invertSim = (M) => { const d = M[0] * M[0] + M[1] * M[1], a = M[0] / d, b = -M[1] / d; return [a, b, -(a * M[2] - b * M[3]), -(b * M[2] + a * M[3])]; };
+  const IDENTITY_SIM = [1, 0, 0, 0];
+
+  /**
+   * Camera movement from frame A to frame B (both from toGray). Returns a
+   * similarity in FULL-resolution pixels mapping A-points to B-points, and
+   * how many patches agreed (inliers).
+   */
+  function estimateMotion(A, B, opts) {
+    const o = opts || {};
+    const r = o.r || 8, R = o.search || 12, guess = o.guess || IDENTITY_SIM;
+    const patches = pickPatches(A, r, o.avoid);
+    const P = [], Q = [];
+    const gh = [guess[0], guess[1], guess[2] / A.step, guess[3] / A.step];   // guess in half-res units
+    for (const pt of patches) {
+      const pr = applySim(gh, [pt.x, pt.y]);
+      let m = matchPatch(A, B, pt.x, pt.y, Math.round(pr[0]), Math.round(pr[1]), r, R);
+      if (!m) continue;
+      // Second pass at full resolution, searching only a few pixels, for precision.
+      if (o.fullA && o.fullB) {
+        const fx = pt.x * A.step, fy = pt.y * A.step;
+        const mf = matchPatch(o.fullA, o.fullB, fx, fy, Math.round(m.x * A.step), Math.round(m.y * A.step), 2 * r, 3);
+        if (mf) { P.push([fx / A.step, fy / A.step]); Q.push([mf.x / A.step, mf.y / A.step]); continue; }
+      }
+      P.push([pt.x, pt.y]); Q.push([m.x, m.y]);
+    }
+    if (P.length < 4) return { M: null, inliers: 0, total: P.length };
+    // RANSAC: try pairs of matches, keep the movement most matches agree with.
+    const rand = rng(P.length * 7919 + 1);
+    let bestIn = [];
+    for (let it = 0; it < 120; it++) {
+      const i = Math.floor(rand() * P.length); let j = Math.floor(rand() * P.length);
+      if (i === j) continue;
+      const M = fitSimilarity([P[i], P[j]], [Q[i], Q[j]]);
+      if (!M) continue;
+      const inl = [];
+      for (let k = 0; k < P.length; k++) { const q = applySim(M, P[k]); if (Math.hypot(q[0] - Q[k][0], q[1] - Q[k][1]) < 0.75) inl.push(k); }
+      if (inl.length > bestIn.length) bestIn = inl;
+    }
+    if (bestIn.length < 4) return { M: null, inliers: bestIn.length, total: P.length };
+    const Mh = fitSimilarity(bestIn.map(k => P[k]), bestIn.map(k => Q[k]));
+    if (!Mh) return { M: null, inliers: 0, total: P.length };
+    const s = A.step;
+    return { M: [Mh[0], Mh[1], Mh[2] * s, Mh[3] * s], inliers: bestIn.length, total: P.length };
   }
 
   // ------------------------------------------------------------------
@@ -516,6 +831,9 @@
     restitution: 0.8,         // share of forward speed kept after the bounce (an assumption)
     rightHanded: true,
     shotPlayed: true,
+    calMode: 'markers',       // 'stumps' | 'markers' | 'single'
+    cameraBehind: 3,          // 'single' mode only: metres behind the bowler's stumps (a guess)
+    cameraHeight: 1.5,        // 'single' mode only: metres above the ground (a guess)
   };
 
   function circleRectOverlap(cx, cy, r, x0, x1, y0, y1) {
@@ -650,6 +968,10 @@
       }
       const q = fl.q;
       if (!(q[7] < -0.5) || !(q[4] < -0.5)) return null;     // ball must travel towards the batter
+      // Don't trust a flight that doesn't fit the dots. On clean deliveries
+      // the fit error is about 0.5–1.5; a light ball (tennis, plastic) slowed
+      // by air, or a bad track, gives much more. Then use the simple method.
+      if (fl.rms > 2.5) return null;
       tB = q[2]; bounceGround = [q[0], q[1]];
       pos = (t) => flightPos(q, t - q[2], R);
       // Speed: known distance (release crease to the fitted bounce spot)
@@ -659,7 +981,7 @@
       flight = q; rms = fl.rms;
     } else {
       const ft = fitFullToss(P, ev, cam, s);
-      if (!(ft.q[4] < -0.5)) return null;
+      if (!(ft.q[4] < -0.5) || ft.rms > 2.5) return null;
       pos = ft.pos; speed = Math.hypot(ft.q[3], ft.q[4]); rms = ft.rms; flight = ft.q;
     }
     const imp2 = P[impIdx];
@@ -728,10 +1050,28 @@
         const im = cam.project(X), sig = Math.max(0.7, 0.3 * (p.r || 2));
         out.push((im[0] - p.x) / sig, (im[1] - p.y) / sig);
       }
-      return out;
+      return out.concat(physicsPenalty(q));
     };
     const fit = lm(res, q0.slice(), { iters: 25, steps: [1e-5, 1e-5, 1e-6, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5] });
     return { q: fit.p, rms: fit.rms, R };
+  }
+
+  // TV replays are often in slow motion by an unknown amount. If you know
+  // the real speed (the TV shows it), we can find the slow-motion factor:
+  // stretch time until Plumb's measured speed matches, then decide.
+  function analyseWithKnownSpeed(points, ev, cal, settings, knownKmh) {
+    let scale = 1, r = null, pts = points;
+    for (let it = 0; it < 4; it++) {
+      pts = points.map(p => Object.assign({}, p, { t: p.t * scale }));
+      r = analyse(pts, ev, cal, settings);
+      if (!r.ok) return { result: r, timeScale: scale, points: pts };
+      const k = r.speedKmh / knownKmh;
+      scale *= k;
+      if (Math.abs(k - 1) < 0.002) break;
+    }
+    pts = points.map(p => Object.assign({}, p, { t: p.t * scale }));
+    r = analyse(pts, ev, cal, settings);
+    return { result: r, timeScale: scale, points: pts };
   }
 
   // ------------------------------------------------------------------
@@ -751,13 +1091,19 @@
     for (let k = 0; k < N; k++) {
       const jt = {};
       for (const key of Object.keys(taps)) jt[key] = [taps[key][0] + gauss(rand) * tapSigma, taps[key][1] + gauss(rand) * tapSigma];
-      const cal = makeCalibration(jt, s, base && base.cam ? base.cam.params : null);
+      const ss = Object.assign({}, s, { restitution: 0.7 + 0.2 * rand(), releaseFromStumps: s.releaseFromStumps + (rand() - 0.5) * 1.0 });
+      // In 'single' mode the camera position is only a guess: shake it too,
+      // so the confidence honestly reflects that.
+      if (s.calMode === 'single') {
+        ss.cameraBehind = Math.max(0.5, s.cameraBehind * (1 + 0.5 * (2 * rand() - 1)));
+        ss.cameraHeight = Math.max(0.3, s.cameraHeight * (1 + 0.35 * (2 * rand() - 1)));
+      }
+      const cal = makeCalibration(jt, ss, base && base.cam && s.calMode !== 'single' ? base.cam.params : null);
       if (!cal) continue;
       const pts = points.map(p => {
         const sig = Math.max(0.5, 0.25 * (p.r || 2));
         return Object.assign({}, p, { x: p.x + gauss(rand) * sig, y: p.y + gauss(rand) * sig });
       });
-      const ss = Object.assign({}, s, { restitution: 0.7 + 0.2 * rand(), releaseFromStumps: s.releaseFromStumps + (rand() - 0.5) * 1.0 });
       const r = analyse(pts, ev, cal, ss, base && base.flight ? { flightInit: base.flight } : null);
       if (!r.ok) continue;
       counts[r.decision] = (counts[r.decision] || 0) + 1;
@@ -771,8 +1117,8 @@
 
   const api = {
     DEFAULTS, solve, polyfit, polyval, median, rng, gauss,
-    homography, applyH, invert3, makeCalibration, toGround, toImage, lateralAt, lm, cameraFromParams, fitCamera, flightPos,
-    ColorTracker, regionReader, detectEvents, analyse, confidence, circleRectOverlap, lineVerdict, decide, sideOf,
+    homography, applyH, invert3, makeCalibration, toGround, toImage, lateralAt, lm, cameraFromParams, fitCamera, flightPos, fitFlight,
+    ColorTracker, regionReader, detectEvents, toGray, estimateMotion, MotionTracker, applySim, composeSim, invertSim, IDENTITY_SIM, analyseWithKnownSpeed, nearDistanceFor, analyse, confidence, circleRectOverlap, lineVerdict, decide, sideOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlumbCore = api;

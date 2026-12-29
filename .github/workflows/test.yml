@@ -10,3 +10,4 @@ jobs:
           node-version: 20
       - run: node tests/test_core.js
       - run: N=200 node tests/benchmark.js
+      - run: N=100 node tests/benchmark_modes.js

@@ -3,162 +3,205 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Plumb — pocket LBW review</title>
-  <meta name="description" content="Phone-camera LBW review for gully and turf cricket: ball tracking, pitching, impact, wickets, ball speed. Runs entirely in your browser.">
-  <meta name="theme-color" content="#0c1630">
+  <title>Plumb — ball-tracking LBW reviews</title>
+  <meta name="description" content="Ball-tracking LBW reviews from any cricket video: phone clips, TV replays, screen recordings. Pitching, impact, wickets, ball speed. Runs entirely in your browser.">
+  <meta name="theme-color" content="#06090f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header class="bar">
-  <button class="icon-btn" id="btn-back" aria-label="Back" hidden>&larr;</button>
-  <h1 id="title">Plumb</h1>
-  <button class="icon-btn" id="btn-settings" aria-label="Settings">&#9881;</button>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 10.5l5-3v9l-5-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5.5" width="4" height="13" rx="1" fill="currentColor"/><rect x="13.5" y="5.5" width="4" height="13" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7H5v-4M5 7a8 8 0 1 1-1.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v4.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-8c1.7 0 2.8 1.2 2.4 3L13 9h6a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 48 48"><rect x="12" y="8" width="4" height="28" rx="2" fill="#eef2f8"/><rect x="20" y="8" width="4" height="28" rx="2" fill="#eef2f8"/><rect x="28" y="8" width="4" height="28" rx="2" fill="#eef2f8"/><rect x="10.5" y="6" width="23" height="3" rx="1.5" fill="#38bdf8"/><circle cx="36" cy="32" r="7" fill="#ff4d5e"/><path d="M4 40c10-2 20-8 30-8" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 4"/></symbol>
+</svg>
+
+<header class="topbar">
+  <button class="iconbtn" id="btn-back" aria-label="Back" style="visibility:hidden"><svg><use href="#i-back"/></svg></button>
+  <div class="titles">
+    <div class="kicker" id="kicker"></div>
+    <h1 id="title">Plumb</h1>
+  </div>
+  <button class="iconbtn" id="btn-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+  <div class="steps" id="steps" hidden><i></i><i></i><i></i><i></i></div>
 </header>
 
 <main>
-  <!-- HOME -->
+  <!-- ============ HOME ============ -->
   <section id="s-home" class="screen active">
     <div class="hero">
-      <p class="tag">Pocket LBW review for gully and turf cricket</p>
-      <button class="big" id="btn-record">Record a delivery</button>
-      <label class="big alt" for="file-input">Open a video</label>
+      <svg class="logo"><use href="#i-logo"/></svg>
+      <h2>Was it plumb?</h2>
+      <p>Ball-tracking LBW reviews from any cricket video — your phone clips, TV replays or a screen recording of YouTube.</p>
+    </div>
+    <div class="tiles">
+      <button class="tile primary" id="btn-record"><svg><use href="#i-cam"/></svg><b>Record</b><span>Film a delivery now</span></button>
+      <label class="tile" for="file-input"><svg><use href="#i-film"/></svg><b>Choose video</b><span>From your gallery</span></label>
       <input type="file" id="file-input" accept="video/*" hidden>
-      <button class="link" id="btn-stats">My reviews and accuracy</button>
     </div>
-    <div class="card tips">
-      <h2>For a good review</h2>
+    <div class="chips center"><span class="chip">Phone clips</span><span class="chip">TV replays</span><span class="chip">Screen recordings</span><span class="chip">Moving camera OK</span></div>
+
+    <div class="section-head"><h3>Recent reviews</h3><button class="link" id="btn-stats">Accuracy <svg><use href="#i-chart"/></svg></button></div>
+    <div id="recent" class="list"></div>
+
+    <details class="card tips">
+      <summary>Tips for a sharp review</summary>
       <ol>
-        <li>Fix the phone behind the bowler's stumps (tripod, clamp or a friend standing very still). Don't pan or zoom while filming.</li>
-        <li>Zoom in so the batter's stumps look big, but keep the bowler's hand in the frame.</li>
-        <li>Use your camera's <b>slow-motion</b> mode if you can. At 30 fps about 1 call in 8 can go the wrong way; at 120–240 fps it is about 1 in 25.</li>
-        <li>Know your pitch length (stumps to stumps) and set it in Settings.</li>
+        <li><b>Behind the bowler, in line with the stumps</b> — the classic TV angle.</li>
+        <li><b>Slow motion</b> if your phone has it. At 30 fps about 1 call in 9 can go the wrong way; at 120–240 fps about 1 in 30.</li>
+        <li><b>Keep the release and the batter in the frame.</b> Panning and zooming are fine — Plumb corrects for them.</li>
+        <li><b>YouTube or TV?</b> Screen-record the replay, then choose that recording here. Enter the speed shown on TV for slow-motion replays.</li>
       </ol>
-    </div>
+    </details>
   </section>
 
-  <!-- RECORD -->
+  <!-- ============ RECORD ============ -->
   <section id="s-record" class="screen">
-    <video id="live" playsinline muted autoplay></video>
-    <p class="hint" id="rec-hint">Point at the batter's stumps. Tap Start, bowl, tap Stop.</p>
-    <div class="row">
-      <button class="big" id="btn-rec-toggle">Start</button>
-    </div>
+    <div class="stage"><video id="live" playsinline muted autoplay></video><div class="pill top" id="rec-hint">Point at the batter's stumps</div></div>
+    <div class="actionbar"><button class="btn primary xl" id="btn-rec-toggle">Start recording</button></div>
   </section>
 
-  <!-- TRIM -->
+  <!-- ============ 1 TRIM ============ -->
   <section id="s-trim" class="screen">
-    <div class="stage-wrap"><canvas id="stage-trim" class="stage"></canvas></div>
-    <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position in video">
-    <div class="row">
-      <button id="btn-prev">&lsaquo; frame</button>
-      <span id="time-label" class="mono">0.000 s</span>
-      <button id="btn-next">frame &rsaquo;</button>
+    <div class="stage">
+      <canvas id="stage-trim"></canvas>
+      <div class="pill tl mono" id="time-label">frame 0</div>
+      <div class="pill tr" id="fps-label"></div>
     </div>
-    <p class="hint">Find the frame <b>just after the ball leaves the bowler's hand</b> and set Start. Then find a frame <b>just after it hits the pad</b> and set End.</p>
-    <div class="row">
-      <button id="btn-set-start">Set start</button>
-      <button id="btn-set-end">Set end</button>
+    <div class="filmstrip" id="filmstrip"></div>
+    <div class="scrub-wrap"><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position in video"><div class="range-band" id="range-band"></div></div>
+    <div class="transport">
+      <button class="iconbtn round" id="btn-prev" aria-label="Previous frame"><svg><use href="#i-prev"/></svg></button>
+      <button class="iconbtn round big" id="btn-play" aria-label="Play slowly"><svg id="play-icon"><use href="#i-play"/></svg></button>
+      <button class="iconbtn round" id="btn-next" aria-label="Next frame"><svg><use href="#i-next"/></svg></button>
     </div>
-    <p class="mono small" id="trim-label">Start: — &nbsp; End: —</p>
-    <p class="mono small" id="fps-label"></p>
-    <button class="big" id="btn-trim-next" disabled>Next: mark the pitch</button>
+    <div class="marks">
+      <button class="mark" id="btn-set-start"><span class="dot start"></span><span><b>Release</b><small id="lbl-start">Ball just left the hand</small></span></button>
+      <button class="mark" id="btn-set-end"><span class="dot end"></span><span><b>After the pad</b><small id="lbl-end">Just after it hits the batter</small></span></button>
+    </div>
+    <div class="actionbar"><button class="btn primary xl" id="btn-trim-next" disabled>Next: set up the pitch</button></div>
   </section>
 
-  <!-- CALIBRATE -->
+  <!-- ============ 2 SETUP ============ -->
   <section id="s-cal" class="screen">
-    <div class="stage-wrap"><canvas id="stage-cal" class="stage"></canvas></div>
-    <p class="prompt" id="cal-prompt"></p>
-    <p class="hint">Touch near the point, then slide to fine-tune: the point moves slower than your finger, and the magnifier shows exactly where it is. Lift to set it.</p>
-    <div class="row">
-      <button id="btn-cal-undo">Undo</button>
-      <button id="btn-cal-frame">Use end frame</button>
+    <div class="seg" id="mode-seg" role="tablist">
+      <button data-mode="stumps">Both stumps</button>
+      <button data-mode="markers">Stumps + markers</button>
+      <button data-mode="single">Batter's stumps only</button>
     </div>
-    <button class="big" id="btn-cal-next" disabled>Next: find the ball</button>
+    <p class="mode-note" id="mode-note"></p>
+    <div class="prompt" id="cal-prompt"></div>
+    <div class="stage">
+      <canvas id="stage-cal"></canvas>
+      <div class="pill br" id="cal-frame-lbl"></div>
+    </div>
+    <div class="row gap">
+      <div class="checklist" id="cal-check"></div>
+      <button class="iconbtn round" id="btn-cal-undo" aria-label="Undo last point"><svg><use href="#i-undo"/></svg></button>
+    </div>
+    <div class="card form compact" id="mode-extra"></div>
+    <div class="card form compact">
+      <div class="field-row"><span>Frame to mark on</span>
+        <div class="seg small" id="frame-seg"><button data-f="end">After the pad</button><button data-f="start">Release</button></div></div>
+      <div class="field-row"><span>Camera during the clip</span>
+        <div class="seg small" id="motion-seg"><button data-m="auto">Auto</button><button data-m="off">Still</button><button data-m="on">Moving</button></div></div>
+    </div>
+    <div class="actionbar"><button class="btn primary xl" id="btn-cal-next" disabled>Next: find the ball</button></div>
   </section>
 
-  <!-- BALL -->
+  <!-- ============ 3 BALL ============ -->
   <section id="s-ball" class="screen">
-    <div class="stage-wrap"><canvas id="stage-ball" class="stage"></canvas></div>
-    <p class="prompt">Tap the ball.</p>
-    <div class="row">
-      <label class="small">Colour tolerance <input type="range" id="tol" min="5" max="30" value="12"></label>
+    <div class="prompt" id="ball-prompt">Tap the ball — ideally just after it leaves the hand</div>
+    <div class="stage">
+      <canvas id="stage-ball"></canvas>
+      <div class="pill br" id="ball-swatch" hidden><i></i>Ball colour</div>
     </div>
-    <div class="progress" hidden id="track-progress"><div></div></div>
-    <button class="big" id="btn-track" disabled>Track the ball</button>
+    <details class="card compact">
+      <summary>Ball not followed well?</summary>
+      <label class="field">Colour tolerance <input type="range" id="tol" min="5" max="30" value="12"></label>
+      <p class="hint">Raise it if the ball is lost in shadow; lower it if Plumb jumps to a shirt or the pitch.</p>
+    </details>
+    <div class="actionbar"><button class="btn primary xl progress" id="btn-track" disabled><span class="fill"></span><span class="txt">Track the ball</span></button></div>
   </section>
 
-  <!-- EVENTS -->
+  <!-- ============ 4 CHECK ============ -->
   <section id="s-events" class="screen">
-    <div class="stage-wrap"><canvas id="stage-events" class="stage"></canvas></div>
-    <p class="hint">Plumb found the bounce (white ring) and the hit on the pad (red ring). Fix them if they are wrong.</p>
-    <label class="slider">Bounce <input type="range" id="ev-bounce" min="0" max="10" value="0"><span id="ev-bounce-l" class="mono"></span></label>
-    <label class="slider">Pad <input type="range" id="ev-impact" min="0" max="10" value="0"><span id="ev-impact-l" class="mono"></span></label>
-    <label class="check"><input type="checkbox" id="ev-fulltoss"> It was a full toss (no bounce)</label>
-    <label class="check"><input type="checkbox" id="ev-shot" checked> The batter played a shot</label>
-    <button class="big" id="btn-analyse">Show the review</button>
+    <div class="stage">
+      <canvas id="stage-events"></canvas>
+      <div class="pill top">White ring = bounce · Red ring = pad</div>
+    </div>
+    <div class="card form">
+      <label class="slider"><span>Bounce</span><input type="range" id="ev-bounce" min="0" max="10" value="0"><b class="mono" id="ev-bounce-l"></b></label>
+      <label class="slider"><span>Pad</span><input type="range" id="ev-impact" min="0" max="10" value="0"><b class="mono" id="ev-impact-l"></b></label>
+      <label class="switch"><input type="checkbox" id="ev-fulltoss"><i></i>Full toss (no bounce)</label>
+      <label class="switch"><input type="checkbox" id="ev-shot" checked><i></i>The batter played a shot</label>
+      <label class="field inline">Speed shown on TV <small>(optional, km/h — for slow-motion replays)</small><input type="number" step="any" inputmode="decimal" id="ev-tvspeed" placeholder="e.g. 138"></label>
+    </div>
+    <div class="actionbar"><button class="btn primary xl" id="btn-analyse">Show the review</button></div>
   </section>
 
-  <!-- RESULT -->
+  <!-- ============ RESULT ============ -->
   <section id="s-result" class="screen">
-    <div class="stage-wrap"><canvas id="stage-result" class="stage"></canvas></div>
-    <div class="row">
-      <button id="btn-replay">Replay</button>
-      <button id="btn-save">Save video</button>
+    <div class="stage"><canvas id="stage-result"></canvas></div>
+    <div class="row gap">
+      <button class="btn ghost" id="btn-replay"><svg><use href="#i-replay"/></svg>Replay</button>
+      <button class="btn ghost" id="btn-save"><svg><use href="#i-share"/></svg>Share video</button>
     </div>
-    <div id="result-panel" class="card"></div>
-    <div class="card">
-      <h2>Do you agree with Plumb?</h2>
-      <p class="small">Your answers are saved on this phone only. They are how Plumb's accuracy is measured on real games.</p>
-      <div class="row">
-        <button id="btn-agree">Agree</button>
-        <button id="btn-disagree">Disagree</button>
-      </div>
-      <button class="link" id="btn-check">Check the tracking (5 taps)</button>
+    <div id="verdict" class="verdict-card"></div>
+    <div class="card feedback">
+      <div><b>Do you agree?</b><small>Your votes measure Plumb's real-world accuracy.</small></div>
+      <div class="row gap"><button class="btn vote" id="btn-agree"><svg><use href="#i-up"/></svg>Agree</button><button class="btn vote down" id="btn-disagree"><svg><use href="#i-up"/></svg>Disagree</button></div>
+      <button class="link" id="btn-check">Check the tracking with 5 taps</button>
     </div>
-    <button class="big alt" id="btn-new">New review</button>
+    <div class="actionbar"><button class="btn secondary xl" id="btn-new">New review</button></div>
   </section>
 
-  <!-- ACCURACY CHECK -->
+  <!-- ============ CHECK TRACKING ============ -->
   <section id="s-check" class="screen">
-    <div class="stage-wrap"><canvas id="stage-check" class="stage"></canvas></div>
-    <p class="prompt" id="check-prompt"></p>
-    <p class="hint">Tap the centre of the real ball. Plumb compares your tap with where it tracked the ball.</p>
-    <button id="btn-check-skip">Ball not visible — skip</button>
+    <div class="prompt" id="check-prompt"></div>
+    <div class="stage"><canvas id="stage-check"></canvas></div>
+    <p class="hint center">Tap the centre of the real ball. Plumb measures how far its tracking was from your tap.</p>
+    <div class="actionbar"><button class="btn secondary xl" id="btn-check-skip">Ball not visible — skip</button></div>
   </section>
 
-  <!-- STATS -->
+  <!-- ============ STATS ============ -->
   <section id="s-stats" class="screen">
-    <div id="stats-panel" class="card"></div>
-    <div class="row">
-      <button id="btn-export">Export my data</button>
-      <button id="btn-clear">Clear</button>
-    </div>
+    <div id="stats-panel"></div>
+    <div class="row gap"><button class="btn ghost" id="btn-export">Export my data</button><button class="btn ghost danger" id="btn-clear">Clear</button></div>
   </section>
 
-  <!-- SETTINGS -->
+  <!-- ============ SETTINGS ============ -->
   <section id="s-settings" class="screen">
-    <form class="card" id="settings-form" novalidate>
-      <label>Pitch length, stumps to stumps (m) <input type="number" step="any" name="pitchLength"></label>
-      <label>Near points: distance from the batter's stumps (m)
-        <small>Use the bowler's stumps (same as pitch length) if they are in the picture, or put two markers in line with the stumps at a measured distance.</small>
-        <input type="number" step="any" name="nearDistance"></label>
-      <label>Stump width (cm) <input type="number" step="any" name="stumpWidthCm"></label>
-      <label>Stump height (cm) <input type="number" step="any" name="stumpHeightCm"></label>
-      <label>Ball <select name="ball"><option value="0.072">Leather (7.2 cm)</option><option value="0.067">Tennis (6.7 cm)</option></select></label>
-      <label>Batter <select name="hand"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
-      <label>Video speed <select name="slowmo">
-        <option value="1">Normal (plays at real speed)</option>
-        <option value="2">Slowed 2x</option>
-        <option value="4">Slowed 4x</option>
-        <option value="8">Slowed 8x</option>
-      </select><small>Only if the file itself plays in slow motion.</small></label>
-      <label>Frame rate if not detected <select name="fpsFallback"><option>30</option><option>60</option><option>120</option><option>240</option></select></label>
-      <button class="big" type="submit">Save</button>
+    <form class="card form" id="settings-form" novalidate>
+      <h3>Pitch</h3>
+      <label class="field">Pitch length, stumps to stumps (m)<input type="number" step="any" inputmode="decimal" name="pitchLength"></label>
+      <label class="field">Stump width (cm)<input type="number" step="any" inputmode="decimal" name="stumpWidthCm"></label>
+      <label class="field">Stump height (cm)<input type="number" step="any" inputmode="decimal" name="stumpHeightCm"></label>
+      <label class="field">Ball<select name="ball"><option value="0.072">Leather (7.2 cm)</option><option value="0.067">Tennis (6.7 cm)</option></select></label>
+      <h3>Batter</h3>
+      <label class="field">Batting hand<select name="hand"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
+      <h3>Video</h3>
+      <label class="field">Playback speed of the file<select name="slowmo">
+        <option value="1">Real speed</option><option value="2">Slowed 2×</option><option value="4">Slowed 4×</option><option value="8">Slowed 8×</option>
+      </select><small>Only if the file itself plays in slow motion. For TV replays, enter the TV speed on the check screen instead.</small></label>
+      <label class="field">Frame rate if not detected<select name="fpsFallback"><option>25</option><option>30</option><option>50</option><option>60</option><option>120</option><option>240</option></select></label>
+      <button class="btn primary xl" type="submit">Save</button>
     </form>
-    <p class="small center">Plumb runs entirely on this device. No video ever leaves it.</p>
+    <p class="hint center">Plumb runs entirely on this device. No video ever leaves it.</p>
   </section>
 </main>
 

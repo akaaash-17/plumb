@@ -5,7 +5,7 @@
  */
 (function (root) {
   'use strict';
-  const COL = { red: '#e4323c', green: '#1fa463', amber: '#f0a020', blue: '#3c9cff', yellow: '#ffd23c', navy: '#0c1630' };
+  const COL = { red: '#ff4d5e', green: '#2ed47a', amber: '#ffb020', blue: '#38bdf8', yellow: '#ffd23c', navy: '#06090f' };
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
   // Colour for each check: red = goes against the batter, green = saves him,
@@ -31,7 +31,7 @@
   function decisionColour(d) { return d === 'OUT' ? COL.red : d === 'NOT OUT' ? COL.green : COL.amber; }
 
   function pill(ctx, x, y, w, h, col, text, label) {
-    ctx.fillStyle = 'rgba(12,22,48,0.88)';
+    ctx.fillStyle = 'rgba(6,9,15,0.86)';
     roundRect(ctx, x, y, w, h, h * 0.18); ctx.fill();
     ctx.fillStyle = '#9fb0d4'; ctx.font = `600 ${Math.round(h * 0.2)}px system-ui, sans-serif`;
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -62,7 +62,7 @@
   function stripPolygon(d) {
     const s = d.settings, w = s.stumpWidth / 2, Core = root.PlumbCore;
     const far = d.cal.cam ? (P) => d.cal.cam.project(P) : (P) => Core.toImage(d.cal, [P[0], P[1]]);
-    const Y1 = s.nearDistance;
+    const Y1 = Math.min(d.cal.nearDistance || s.nearDistance, s.pitchLength);
     return [far([-w, 0, 0]), far([w, 0, 0]), far([w, Y1, 0]), far([-w, Y1, 0])];
   }
 
@@ -97,8 +97,8 @@
 
   function drawPanels(ctx, d, nShown, showDecision) {
     const W = ctx.canvas.width, H = ctx.canvas.height, r = d.result, s = d.settings;
-    const h = Math.round(Math.min(H * 0.16, W * 0.09)), gap = Math.round(h * 0.15);
-    const w = Math.round(Math.min(W * 0.3, h * 3));
+    const h = Math.round(Math.min(H * 0.19, W * 0.105)), gap = Math.round(h * 0.13);
+    const w = Math.round(Math.min(W * 0.34, h * 3));
     const x = W - w - gap;
     const rows = [
       ['PITCHING', verdictStyle('pitching', r.pitching, s)],
@@ -117,14 +117,14 @@
       const t = `${r.speedKmh.toFixed(0)} km/h   ·   confidence ${conf}`;
       ctx.font = `700 ${Math.round(h * 0.26)}px system-ui, sans-serif`;
       const tw = ctx.measureText(t).width + h * 0.5;
-      ctx.fillStyle = 'rgba(12,22,48,0.88)'; roundRect(ctx, gap, H - gap - h * 0.55, tw, h * 0.55, h * 0.12); ctx.fill();
+      ctx.fillStyle = 'rgba(6,9,15,0.86)'; roundRect(ctx, gap, H - gap - h * 0.55, tw, h * 0.55, h * 0.12); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(t, gap + h * 0.25, H - gap - h * 0.27);
     }
     // brand
     ctx.font = `800 ${Math.round(h * 0.24)}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillText('PLUMB', gap, gap);
     ctx.font = `500 ${Math.round(h * 0.16)}px system-ui, sans-serif`; ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillText('single-camera estimate', gap, gap + h * 0.3);
+    ctx.fillText(d.mode === 'single' ? 'single-camera estimate · stumps only' : 'single-camera estimate', gap, gap + h * 0.3);
   }
 
   /**
@@ -146,17 +146,20 @@
       rec.start(200);
     }
     const r = d.result, P = d.points, last = Math.min(P.length - 1, r.impactPoint.index + 2);
+    const toFrame = d.refToFrame || ((k, p) => p);
     // Phase A: the delivery in slow motion with the tracked path growing.
+    // (If the camera moved, earlier positions are moved into this frame.)
     const step = Math.max(1, Math.ceil((last + 1) / 60));
     for (let i = 0; i <= last; i += step) {
       await d.seek(d.mediaTime(P[i]));
       ctx.drawImage(d.video, 0, 0, cv.width, cv.height);
-      polyline(ctx, P.slice(0, i + 1).map(p => [p.x, p.y]), sc, COL.blue, Math.max(3, cv.width / 260));
+      polyline(ctx, P.slice(0, i + 1).map(p => toFrame(P[i].frame, [p.x, p.y])), sc, COL.blue, Math.max(3, cv.width / 260));
       drawPanels(ctx, d, 0, false);
       await wait(60);
     }
-    // Phase B: freeze on the impact frame, show the pitch strip and the predicted path.
-    await d.seek(d.mediaTime(P[r.impactPoint.index]));
+    // Phase B: freeze on the frame the pitch was marked on (all the
+    // geometry lives in that frame) and show the strip and predicted path.
+    await d.seek(d.refTime != null ? d.refTime : d.mediaTime(P[r.impactPoint.index]));
     const frozen = document.createElement('canvas'); frozen.width = cv.width; frozen.height = cv.height;
     frozen.getContext('2d').drawImage(d.video, 0, 0, cv.width, cv.height);
     for (let k = 0; k <= 30; k++) {
@@ -175,5 +178,5 @@
     return new Blob(chunks, { type: rec.mimeType || 'video/webm' });
   }
 
-  root.PlumbReview = { play, verdictStyle, decisionColour, drawStatic, drawPanels };
+  root.PlumbReview = { play, verdictStyle, decisionColour, drawStatic, drawPanels, COL };
 })(typeof self !== 'undefined' ? self : this);
