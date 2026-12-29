@@ -149,6 +149,24 @@ Latest run (60 fps, "markers" setup, marked on the after-pad frame):
 
 8 of 9 match. Camera movement was detected on every moving video and on none of the still ones. The miss (m12) is a delivery that hits the pad only 4 cm inside the line: even filmed with a still camera (d12), Plumb rates it close (55%). With a moving camera it tips to a coin-flip — and the confidence shows that honestly.
 
+## 4b. The quick flow: automatic ball search + two stump taps (v3)
+
+`tests/e2e_quick.py` runs the whole quick flow in headless Chrome on a phone-sized screen, as a user would: choose the video → automatic search → two taps on the stumps → decision. For the synthetic videos the stump taps come from the simulator's true points (and the camera is "phone behind bowler"); the real clip uses taps read off the frame.
+
+| Video | True answer | Plumb | Release frame found (true) | Speed (true) |
+|---|---|---|---|---|
+| d1, d2 (still, 60 fps) | NOT OUT | NOT OUT ×2 | 15, 15 (15) | 99, 99 km/h (96, 99) |
+| d3 | UMPIRE'S CALL | UMPIRE'S CALL | 15 (15) | 136 (132) |
+| d8, d9, d12 | OUT | OUT ×3 | 15 (15) | 130, 133, 123 (127, 131, 126) |
+| m2, m9, m12 (camera pans + zooms) | NOT OUT, OUT, OUT | same ×3 | 15 (15) | 102, 134, 128 (99, 131, 126) |
+| Real clip, ball 1 (60 fps YouTube copy) | NOT OUT (video caption: "Not out – missing") | NOT OUT | frame 50 | 67 km/h |
+| Real clip, ball 1 (30 fps original) | NOT OUT | NOT OUT | frame 78 | 68 km/h |
+| Real clip, ball 2 | unknown ("Looks close… out?") | NOT OUT, 80% → umpire's call | frame 282 | — |
+
+**11 of 11 deliveries with a known answer correct; the release frame was found exactly on all 9 synthetic videos.** The two copies of the real clip (different frame rates, one with every frame repeated) give the same answer and speed within 1 km/h, a useful consistency check when there is no answer key.
+
+What this does **not** show yet: how the search copes with many very different real videos (night games, white balls, side-on angles, people running across). The search lists every plausible track, with the most ball-like one first, so a wrong first pick costs one tap. But the honest measure will be the agree/disagree votes from real games (section 6).
+
 ## 5. A real clip
 
 The clip that started this project: kids in a Delhi courtyard, plastic stumps, a red ball, a handheld phone that **zooms in about 11% and pans** during the delivery, and **no bowler's stumps in view**. Run through the full browser app in *batter's stumps only* mode, with motion correction:

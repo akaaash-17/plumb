@@ -131,6 +131,33 @@ TV cameras and handheld phones move during a delivery. Your original clip zooms 
 
 The app checks automatically whether the camera moved (Auto), and every ball position is mapped into the frame you marked the pitch on.
 
+## 6c. Finding the ball by itself (no tapping)
+
+Version 3 asks you for almost nothing: choose a video, tap the bottom and top of the stumps, done. The hard part is finding the ball without being told where it is. It uses no machine-learning model and no GPU, just four classic computer-vision ideas, each one simple:
+
+**1. Throw away repeated frames.** Many edited videos show each frame twice (30 fps saved as 60). A repeat changes almost no pixels, so Plumb counts the pixels that changed clearly and skips frames with fewer than five.
+
+**2. Three-frame differencing.** A pixel is "moving" in frame *k* if it differs from **both** frame *k−1* and frame *k+1*. Comparing with only one neighbour would also light up the spot the ball just left. Before comparing, the frames are lined up using the camera-motion estimate (section 6b), so a shaky or zooming phone doesn't make the whole background look like it is moving.
+
+**3. Candidates.** Moving pixels are grouped into blobs. The ball is a *small, roughly round* blob, so big or long blobs (arms, legs, shadows, edges) are dropped. In a typical clip that still leaves 50–90 candidates per frame. Most are junk, and that's fine.
+
+**4. Linking, then scoring.** A *seed* is three candidates in three frames that move at a steady speed (a flying ball does; random flicker doesn't). Each seed is grown forwards and backwards: the next position must continue the motion, and the up/down direction may flip once, at the bounce. Velocities are measured per **video frame number**, not per list position, because frames can be missing.
+
+Then each track gets a score from simple facts about a delivery filmed from behind the bowler:
+- **Long and smooth**: many points close to a smooth curve. The median is used, so the one sharp corner at the bounce doesn't count against it.
+- **Travels far** across the picture.
+- **Drops first**: the ball is let go above the pitch, so it first moves *down* the screen.
+- **Shrinks**: it flies *away* from the camera, so its blobs get smaller (the median size of the first half is compared with the second half). This one clue removed most of the wrong tracks: the ball rolling back towards the camera after the pad, people walking, captions sliding across the screen.
+
+The first frame of the best track is the release and the last is near the pad: exactly what you used to mark by hand. The precise full-resolution tracker then follows the ball, **guided** by this path (it only looks near it, and falls back to it when it sees nothing), and carries on alone to the pad.
+
+**Lessons from building it (each found by testing, not by thinking):**
+- *Greedy linking fails.* The first version joined each blob to its nearest neighbour in the next frame, and the ball track was hijacked by junk within two frames. Requiring three frames of steady speed before trusting a track fixed it.
+- *"Most points" is the wrong score.* The longest track in the YouTube clip was the ball rolling back after the pad. Adding the "shrinks" and "drops first" clues put the real deliveries on top.
+- *Jumping to every frame is slow.* The browser re-decodes from the last keyframe on every jump: about 3.5 minutes for an 8-second clip. Reading frames while the video plays (slowed down so no frame is skipped) cut the whole review to well under a minute.
+- *Test what the user will run, in the browser.* Node and Chrome shrink frames differently, and Chrome skipped frames while playing. Each showed up only in the headless-Chrome test (`tests/e2e_quick.py`).
+- *Colour-based "one-tap stumps" was not reliable enough.* Stumps are thin, often washed out, and partly hidden by the batter, so the colour region leaked into the paving or stopped too early. Two taps (bottom and top) are almost as quick and always work, so a predictable two-tap step won over a clever one-tap one.
+
 ## 7. Ball speed
 
 Speed = distance ÷ time. Plumb uses the distance from the bowler's popping crease (pitch length − 1.22 m) to the fitted bounce spot, and the time from the release frame to the bounce.

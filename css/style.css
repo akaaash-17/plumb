@@ -33,7 +33,7 @@ button:disabled { opacity: .4; cursor: default; }
 .iconbtn.round { background: var(--surface-2); border-radius: 999px; }
 .iconbtn.big { width: 60px; height: 60px; background: var(--text); color: var(--bg); }
 .iconbtn.big svg { width: 26px; height: 26px; }
-.steps { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 4px 0; }
+.steps { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 8px 4px 0; }
 .steps i { height: 4px; border-radius: 4px; background: var(--surface-3); transition: background .25s; }
 .steps i.on { background: var(--accent); }
 
@@ -206,3 +206,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
 .prompt.warn { color: var(--call, #ffb020); font-size: 14px; font-weight: 600; }
 .prompt.warn::before { background: var(--call, #ffb020); box-shadow: 0 0 0 5px rgba(255,176,32,.2); }
 .fixlist { margin: 6px 0 0 18px; padding: 0; display: grid; gap: 6px; font-size: 14px; line-height: 1.4; }
+
+/* v3: quick flow */
+.actionbar .stack { flex-direction: column; gap: 4px; align-items: stretch; }
+.link.center { justify-content: center; align-self: center; }

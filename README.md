@@ -6,7 +6,7 @@ Runs entirely in your browser — no server, no GPU, no install, no video ever l
 
 ![Plumb review](docs/screenshot-review.png)
 
-![Plumb on a phone: home, pick the delivery, set up the pitch, check bounce and pad, review](docs/screenshot-phone.png)
+![Plumb on a phone: the ball found automatically, two taps on the stumps, the review](docs/screenshot-phone.png)
 
 **Try it:** https://akaaash-17.github.io/plumb/ (on your phone: open it, then *Add to Home screen*)
 
@@ -14,7 +14,8 @@ Runs entirely in your browser — no server, no GPU, no install, no video ever l
 
 ## What it does
 
-- **Tracks the ball** frame by frame by its colour and saturation, at full resolution.
+- **Finds the ball automatically** — no tapping the ball or marking frames: three-frame motion differencing, small round blobs, linked into tracks with steady speed, scored by "smooth, travels far, shrinks as it flies away".
+- **Tracks it precisely** frame by frame by its colour and saturation, at full resolution, guided by the automatic path.
 - **Undoes camera movement:** pans and zooms (TV cameras, handheld phones) are measured from the background with block matching + RANSAC and removed.
 - **Three setup modes** for whatever the video shows: both sets of stumps (TV view), stumps + two markers (your turf), or **batter's stumps only** (almost any clip).
 - **Works out the camera** (position, angle, zoom) from your taps on the pitch.
@@ -46,14 +47,15 @@ Measured against a known true answer on simulated deliveries (full details, conf
 - It **almost never gives a batter out wrongly** (under 1% of true NOT OUTs).
 - In real Chrome, it detects a moving camera on every moving test video and on none of the still ones, and 8 of 9 test videos get the right decision (the miss is a coin-flip delivery it flags as low-confidence).
 
+**The automatic quick flow end to end** (headless Chrome, phone screen): 11 of 11 deliveries with a known answer decided correctly, release frame found exactly on every simulated video. See [EVALUATION 4b](docs/EVALUATION.md).
+
 ## Using it
 
-1. **Get the video.** Film behind the bowler (slow-motion if you can), or screen-record a TV/YouTube replay, then tap **Choose video**. Or tap **Record**.
-2. **Pick the delivery:** mark **Release** (just after the ball leaves the hand) and **After the pad**.
-3. **Set up the pitch:** choose the mode that matches what you see and tap the numbered points. Slide your finger to fine-tune; a magnifier shows exactly where each point goes. Camera movement: leave on **Auto**.
-4. **Tap the ball** and press **Track**.
-5. **Check the bounce and pad** markers (fix them with the sliders if needed). For a slow-motion TV replay, type in the speed shown on TV.
-6. **Watch the review**, share the video, and say whether you agree.
+1. **Choose a video** (or **Record**). Best: filmed from behind the bowler, slow-motion if you can, or a screen recording of a TV/YouTube replay.
+2. **Plumb finds the ball by itself.** It watches every frame for a small, round object flying away from the camera and draws its path. If the clip has several deliveries, pick the one whose blue path follows the ball.
+3. **Tap the batter's stumps twice:** the bottom of the middle stump, then the top. A magnifier helps you place each point. Choose the camera (phone or TV) and the pitch length.
+4. **Get the decision**: the replay, pitching / impact / wickets, speed and confidence.
+5. Something off? **Adjust** opens the step-by-step screens (mark the delivery, tap the pitch, check the bounce and pad) to fix any part by hand.
 
 ## Run it on your laptop
 
@@ -82,7 +84,9 @@ node tests/calibration.js        # is the confidence honest? (~15 s)
 
 pip install playwright           # optional: the full app in headless Chrome
 python3 tests/make_test_video.py 9 60 tests/videos/m9.webm --motion
-python3 tests/e2e_browser.py tests/videos/*.webm
+python3 tests/e2e_browser.py tests/videos/*.webm   # manual flow
+python3 tests/e2e_quick.py cases.json              # quick flow: automatic search + two stump taps
+node tests/auto_find.js some_clip.mp4              # just the automatic ball search (needs ffmpeg)
 python3 tests/ui_flow.py tests/videos/m9.webm
 ```
 

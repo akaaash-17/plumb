@@ -43,6 +43,7 @@
   // ================================================================ navigation
   const SCREENS = {
     home: { title: 'Plumb', step: 0 }, record: { title: 'Record', step: 0 },
+    find: { title: 'Finding the ball', step: 1, total: 2 }, stumps: { title: "Mark the batter's stumps", step: 2, total: 2 },
     trim: { title: 'Pick the delivery', step: 1 }, cal: { title: 'Set up the pitch', step: 2 },
     ball: { title: 'Find the ball', step: 3 }, events: { title: 'Check bounce and pad', step: 4 },
     result: { title: 'Review', step: 5 }, check: { title: 'Tracking check', step: 0 },
@@ -54,9 +55,13 @@
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 's-' + name));
     const sc = SCREENS[name] || { title: 'Plumb', step: 0 };
     $('title').textContent = sc.title;
-    $('kicker').textContent = sc.step >= 1 && sc.step <= 4 ? `Step ${sc.step} of 4` : sc.step === 5 ? 'Ball-tracking review' : '';
+    if (sc.total) st.flowTotal = sc.total; else if (sc.step >= 1 && sc.step <= 4) st.flowTotal = 4;
+    const total = st.flowTotal || 4;
+    $('kicker').textContent = sc.step >= 1 && sc.step <= total ? `Step ${sc.step} of ${total}` : sc.step === 5 ? 'Ball-tracking review' : '';
     $('steps').hidden = !(sc.step >= 1);
-    $('steps').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', i < Math.min(sc.step, 4)));
+    if ($('steps').children.length !== total) $('steps').innerHTML = '<i></i>'.repeat(total);
+    $('steps').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', i < Math.min(sc.step, total)));
+    if (name !== 'find') st.findRun = (st.findRun || 0) + 1;   // leaving: stop any running ball search
     if (push !== false && history[history.length - 1] !== name) history.push(name);
     // keep the button's space so the title stays centred; just hide it
     $('btn-back').style.visibility = history.length <= 1 ? 'hidden' : 'visible';
@@ -182,7 +187,7 @@
   // ================================================================ HOME
   $('file-input').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { toast('Opening video…', 1500); await loadVideo(f); show('trim'); drawTrim(); buildFilmstrip(); } catch (err) { toast(err.message); }
+    try { toast('Opening video…', 1500); await loadVideo(f); startQuick(); } catch (err) { toast(err.message); }
     e.target.value = '';
   };
   $('btn-stats').onclick = () => { show('stats'); drawStats(); };
@@ -221,7 +226,7 @@
       const blob = new Blob(recChunks, { type: recorder.mimeType });
       recorder = null; $('btn-rec-toggle').textContent = 'Start recording';
       stopCamera();
-      try { await loadVideo(blob); show('trim'); drawTrim(); buildFilmstrip(); } catch (err) { toast(err.message); }
+      try { await loadVideo(blob); startQuick(); } catch (err) { toast(err.message); }
     }
   };
   function stopCamera() { if (camStream && !recorder) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
@@ -395,7 +400,11 @@
     return Math.abs(sc - 1) > 0.004 || Math.hypot(M[2] + (M[0] - 1) * video.videoWidth / 2 - M[1] * video.videoHeight / 2, M[3] + M[1] * video.videoWidth / 2 + (M[0] - 1) * video.videoHeight / 2) > 3;
   }
 
-  async function track(tol, onProgress) {
+  // guide (optional): ball positions found by the automatic search, by
+  // frame. Where there is one, the precise tracker only looks near it, and
+  // falls back to it if it sees nothing; after it, the tracker carries on
+  // by itself.
+  async function track(tol, onProgress, guide) {
     const W = video.videoWidth, H = video.videoHeight;
     let motionOn = st.motion === 'on';
     if (st.motion === 'auto') motionOn = await cameraMoved();
@@ -409,7 +418,14 @@
     let lost = 0, k;
     for (k = st.start + 1; k <= st.end; k++) {
       await seek(frameTime(k));
-      const d = tr.step(grabFrame());
+      const g = guide && guide.get(k);
+      let d;
+      if (guide && !g && k <= guide.k1) { if (mt) { grabFrame(); mt.track(fullFrame()); Ms[k] = mt.M.slice(); } continue; }   // a repeat the search skipped
+      if (g) {
+        d = tr.detect(grabFrame(), g, Math.max(8, 1.2 * g.r + 4));
+        if (!d || Math.hypot(d.x - g.x, d.y - g.y) > 0.6 * g.r + 3) d = { x: g.x, y: g.y, r: g.r };   // trust the search's position
+        tr.hist.push(d); tr.misses = 0;
+      } else d = tr.step(grabFrame());
       if (mt) { mt.track(fullFrame()); Ms[k] = mt.M.slice(); }
       if (d && d.dup) { st.repeatedFrames++; continue; }   // a repeated frame: no new information
       if (d) { raw.push({ k, x: d.x, y: d.y, r: d.r }); lost = 0; } else if (++lost > 6) break;
@@ -487,10 +503,13 @@
     else res = Core.analyse(st.points, ev, cal, s);
     return { cal, res, pts, timeScale };
   }
-  $('btn-analyse').onclick = async () => {
-    const s = coreSettings();
+  $('btn-analyse').onclick = () => {
     const ev = { bounce: $('ev-fulltoss').checked ? -1 : +$('ev-bounce').value, impact: +$('ev-impact').value };
     if (ev.bounce >= ev.impact) { toast('The bounce must come before the pad.'); return; }
+    return analyseAndShow(ev);
+  };
+  async function analyseAndShow(ev) {
+    const s = coreSettings();
     const a = runAnalysis(ev, s);
     if (a.error) { toast(a.error); return; }
     if (!a.res.ok) { toast(a.res.notes[0] || 'Could not decide.'); return; }
@@ -502,7 +521,172 @@
     st.conf = capConfidence(Core.confidence(a.pts, { bounce: ev.bounce, impact: a.res.impactPoint.index }, st.taps, s, 120, { cam: a.cal.cam, flight: a.res.flight }), a.res);
     saveReview(); renderVerdict();
     await playReview(false);
+  }
+
+  // ================================================================ QUICK FLOW
+  // Choose a video -> Plumb finds the ball by itself -> you tap the bottom
+  // and top of the batter's stumps -> decision. The step-by-step screens
+  // (trim, cal, ball, events) stay available as "Adjust".
+  const QCAM = { phone: [3, 1.5], tv: [60, 6] };
+  const small = document.createElement('canvas'), sctx = small.getContext('2d', { willReadFrequently: true });
+  function startQuick() {
+    st.deliveries = []; st.taps = {}; st.qBase = st.qTop = null; st.calFrame = 'start'; st.motion = 'auto';
+    show('find'); findBall();
+  }
+  async function findBall() {
+    const run = st.findRun = (st.findRun || 0) + 1;
+    const W = Core.AUTO_W, H = Math.round(W * video.videoHeight / video.videoWidth / 2) * 2;
+    small.width = W; small.height = H;
+    const sx = video.videoWidth / W, sy = video.videoHeight / H;
+    const bf = new Core.BallFinder(W, H);
+    const n = Math.max(1, Math.floor(video.duration * st.fps) - 1);
+    const btn = $('btn-find-next'), fill = btn.querySelector('.fill'), txt = btn.querySelector('.txt');
+    btn.disabled = true; txt.textContent = 'Finding the ball…'; $('delivery-seg').hidden = true;
+    $('find-prompt').textContent = n > 1800 ? 'Long video: this takes a while. Trimming it to the delivery is faster.' : 'Looking for the ball…';
+    $('find-prompt').classList.remove('warn');
+    // Read the frames while the video PLAYS (fast) instead of jumping to
+    // each one (slow: the browser re-decodes from the last keyframe every
+    // time). The speed adapts so every frame gets processed.
+    sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
+    let procMs = 12, lastK = -1, shown = 0, lastSeen = -1, slowdown = 1;
+    await seek(0);
+    const finished = await new Promise((resolve) => {
+      if (!('requestVideoFrameCallback' in video)) { resolve(false); return; }
+      const done = () => { video.pause(); video.playbackRate = 1; resolve(true); };
+      const cb = (now, meta) => {
+        if (run !== st.findRun) { video.pause(); video.playbackRate = 1; resolve(false); return; }
+        const k = Math.min(n, Math.floor(meta.mediaTime * st.fps + 1e-3));
+        if (k > lastK) {
+          const t0 = performance.now();
+          sctx.drawImage(video, 0, 0, W, H);
+          bf.push(sctx.getImageData(0, 0, W, H), k, frameTime(k));
+          procMs = 0.8 * procMs + 0.2 * (performance.now() - t0);
+          lastK = k;
+          if (++shown % 4 === 0) {
+            fill.style.width = (100 * k / n) + '%';
+            $('find-label').textContent = `frame ${k} / ${n}`;
+            const { ctx, sc } = stage('stage-find');
+            bf.frames.slice(-12).forEach(f => f.cands.forEach(c => dot(ctx, [c.x * sx, c.y * sy], sc, 'rgba(56,189,248,.55)', 2)));
+          }
+          // keep about 2x headroom: frame interval (at this speed) > processing
+          // time; and if a frame was skipped anyway, slow down further
+          if (k > lastSeen + 1 && lastSeen >= 0) slowdown *= 0.75;
+          lastSeen = k;
+          video.playbackRate = Math.max(0.0625, Math.min(0.5, slowdown * (1000 / st.fps) / (2 * (procMs + 8))));
+        }
+        if (video.ended || k >= n) { done(); return; }
+        video.requestVideoFrameCallback(cb);
+      };
+      video.requestVideoFrameCallback(cb);
+      video.muted = true; video.playbackRate = 0.25;
+      video.onended = () => setTimeout(done, 100);
+      video.play().catch(() => resolve(false));
+    });
+    video.onended = null;
+    if (run !== st.findRun) return;
+    if (!finished) {   // no frame callbacks (old browser): step through frames instead
+      for (let k = 0; k < n; k++) {
+        if (run !== st.findRun) return;
+        await seek(frameTime(k));
+        sctx.drawImage(video, 0, 0, W, H);
+        bf.push(sctx.getImageData(0, 0, W, H), k, frameTime(k));
+        if (k % 4 === 0) fill.style.width = (100 * k / n) + '%';
+      }
+    }
+    fill.style.width = '0';
+    if (/[?&]debug/.test(location.search) || window.PlumbTest) window.PlumbDebug = bf;
+    const picks = bf.finish();
+    st.repeatedFrames = bf.repeats;
+    st.deliveries = picks.map((p, i) => ({ k0: p.k0, k1: p.k1, best: i === 0, pts: p.pts.map(q => ({ k: q.k, x: q.x * sx, y: q.y * sy, r: q.r * sx })) }))
+      .sort((a, b) => a.k0 - b.k0);   // shown in time order; the most ball-like one is picked first
+    if (!st.deliveries.length) {
+      txt.textContent = 'No ball found'; btn.disabled = true;
+      $('find-prompt').textContent = "Couldn't find the ball automatically. Mark the delivery yourself below.";
+      $('find-prompt').classList.add('warn');
+      return;
+    }
+    $('find-prompt').textContent = st.deliveries.length > 1 ? `Found ${st.deliveries.length} possible deliveries. Tap through them and pick the one where the blue path follows the ball.` : 'Found the ball. Check the blue path follows it.';
+    if (st.deliveries.length > 1) {
+      $('delivery-seg').hidden = false;
+      $('delivery-seg').innerHTML = st.deliveries.map((d, i) => `<button data-i="${i}">${(d.k0 / st.fps).toFixed(1)} s${d.best ? ' ★' : ''}</button>`).join('');
+      $('delivery-seg').querySelectorAll('button').forEach(b => b.onclick = () => selectDelivery(+b.dataset.i));
+    }
+    txt.textContent = 'Next: mark the stumps'; btn.disabled = false;
+    await selectDelivery(Math.max(0, st.deliveries.findIndex(d => d.best)));
+  }
+  async function selectDelivery(i) {
+    const d = st.deliveries[i]; st.delivery = i;
+    setSeg('delivery-seg', 'i', String(i));
+    const last = Math.max(1, Math.floor(video.duration * st.fps) - 1);
+    // The automatic track may stop at the bounce; give the precise tracker
+    // room to reach the pad. It stops by itself when it loses the ball, and
+    // the pad is found from where the smooth path breaks.
+    st.start = d.k0; st.end = Math.min(last, d.k1 + Math.round(0.6 * st.fps));
+    st.ball = [d.pts[0].x, d.pts[0].y];
+    await seek(frameTime(d.k0));
+    drawFind();
+  }
+  function drawFind() {
+    const d = st.deliveries[st.delivery]; if (!d) return;
+    const { ctx, sc } = stage('stage-find');
+    for (let j = 1; j < d.pts.length; j++) line(ctx, [d.pts[j - 1].x, d.pts[j - 1].y], [d.pts[j].x, d.pts[j].y], sc, '#38bdf8', 3);
+    d.pts.forEach(p => dot(ctx, [p.x, p.y], sc, '#38bdf8', 3));
+    ringAt(ctx, [d.pts[0].x, d.pts[0].y], sc, '#2ed47a', 16);
+    $('find-label').textContent = `${d.pts.length} positions · ${((d.k1 - d.k0) / st.fps).toFixed(2)} s`;
+  }
+  $('btn-find-manual').onclick = async () => { st.findRun++; video.pause(); show('trim'); await seek(frameTime(st.start || 0)); drawTrim(); buildFilmstrip(); };
+  $('btn-find-next').onclick = async () => {
+    st.qBase = st.qTop = null;
+    setSeg('qframe-seg', 'f', st.calFrame);
+    const cam = +settings.cameraBehind === 60 ? 'tv' : 'phone';
+    setSeg('qcam-seg', 'c', cam);
+    setSeg('qpitch-seg', 'p', String(+settings.pitchLength));
+    $('q-tvspeed').value = '';
+    show('stumps'); await seek(frameTime(refIdx())); drawStumps();
   };
+  function drawStumps() {
+    const { ctx, sc } = stage('stage-stumps');
+    const Y = '#ffd23c';
+    if (st.qBase) dot(ctx, st.qBase, sc, Y, 5, '1');
+    if (st.qTop) dot(ctx, st.qTop, sc, Y, 5, '2');
+    if (st.qBase && st.qTop) {
+      const t = Core.tapsFromBaseTop(st.qBase, st.qTop, { stumpWidth: settings.stumpWidthCm / 100, stumpHeight: settings.stumpHeightCm / 100 });
+      if (t) { line(ctx, t.farL, t.farR, sc, Y, 2.5); line(ctx, t.farL, [t.farL[0], t.top[1]], sc, Y, 2); line(ctx, t.farR, [t.farR[0], t.top[1]], sc, Y, 2); line(ctx, [t.farL[0], t.top[1]], [t.farR[0], t.top[1]], sc, Y, 2); }
+    }
+    const bad = st.qBase && st.qTop && !Core.tapsFromBaseTop(st.qBase, st.qTop, {});
+    $('stumps-prompt').textContent = !st.qBase ? "1 · Tap the bottom of the batter's middle stump, where it meets the ground"
+      : !st.qTop ? '2 · Now tap the top of the stumps'
+      : bad ? '⚠ The top must be above the bottom. Undo and tap again.' : 'All set: the yellow box should cover the stumps';
+    $('stumps-prompt').classList.toggle('warn', !!bad);
+    $('stumps-check').innerHTML = ['Bottom', 'Top'].map((l, i) => `<span class="${(i ? st.qTop : st.qBase) ? 'done' : (i ? st.qBase : true) ? 'now' : ''}" title="${l}">${i + 1}</span>`).join('');
+    $('stumps-frame-lbl').textContent = st.calFrame === 'end' ? 'Pad frame' : 'Release frame';
+    $('btn-stumps-go').disabled = !(st.qBase && st.qTop) || bad;
+  }
+  picker('stage-stumps', (p) => { if (!st.qBase) st.qBase = p; else if (!st.qTop) st.qTop = p; drawStumps(); }, drawStumps);
+  $('btn-stumps-undo').onclick = () => { if (st.qTop) st.qTop = null; else st.qBase = null; drawStumps(); };
+  $('qframe-seg').querySelectorAll('button').forEach(b => b.onclick = async () => { st.calFrame = b.dataset.f; st.qBase = st.qTop = null; setSeg('qframe-seg', 'f', st.calFrame); await seek(frameTime(refIdx())); drawStumps(); });
+  $('qcam-seg').querySelectorAll('button').forEach(b => b.onclick = () => { const c = QCAM[b.dataset.c]; settings.cameraBehind = c[0]; settings.cameraHeight = c[1]; save(SKEY, settings); setSeg('qcam-seg', 'c', b.dataset.c); });
+  $('qpitch-seg').querySelectorAll('button').forEach(b => b.onclick = () => { settings.pitchLength = +b.dataset.p; save(SKEY, settings); setSeg('qpitch-seg', 'p', b.dataset.p); });
+  $('btn-stumps-go').onclick = () => quickDecide();
+  async function quickDecide() {
+    const t = Core.tapsFromBaseTop(st.qBase, st.qTop, { stumpWidth: settings.stumpWidthCm / 100, stumpHeight: settings.stumpHeightCm / 100 });
+    if (!t) { toast('Tap the bottom first, then the top.'); return; }
+    st.taps = t; settings.calMode = 'single'; save(SKEY, settings);
+    $('ev-tvspeed').value = $('q-tvspeed').value;
+    const btn = $('btn-stumps-go'), fill = btn.querySelector('.fill'), txt = btn.querySelector('.txt');
+    btn.disabled = true; txt.textContent = 'Tracking the ball…';
+    try {
+      const d = st.deliveries[st.delivery];
+      const guide = d ? new Map(d.pts.map(p => [p.k, p])) : null;
+      if (guide) guide.k1 = d.k1;
+      st.points = await track(+$('tol').value / 100, (f) => { fill.style.width = (100 * f) + '%'; }, guide);
+    } finally { fill.style.width = '0'; txt.textContent = 'Get the decision'; btn.disabled = false; }
+    if (st.points.length < 6) { toast('Lost the ball too early. Adjust it by hand.', 3500); show('ball'); drawBall && drawBall(); return; }
+    st.ev = Core.detectEvents(st.points);
+    setupEvents();
+    return analyseAndShow({ bounce: st.ev.bounce, impact: st.ev.impact });
+  }
+  $('btn-adjust').onclick = async () => { show('events'); await drawEvents(true); };
 
   // ================================================================ RESULT
   // The simpler fallback method was right about 84–91% of the time in the
@@ -669,7 +853,7 @@
 
   function redraw() {
     const a = document.querySelector('.screen.active'); if (!a || !video.videoWidth) return;
-    ({ 's-trim': drawTrim, 's-cal': drawCal, 's-ball': drawBall, 's-events': () => drawEvents(false) }[a.id] || (() => {}))();
+    ({ 's-trim': drawTrim, 's-cal': drawCal, 's-ball': drawBall, 's-events': () => drawEvents(false), 's-find': drawFind, 's-stumps': drawStumps }[a.id] || (() => {}))();
   }
   window.addEventListener('resize', redraw);
   renderRecent();
@@ -681,6 +865,28 @@
   // ================================================================ test hook
   // Lets the automated browser test drive the same pipeline without taps.
   window.PlumbTest = {
+    // The quick flow, as a user would do it: automatic ball search, then
+    // two taps on the stumps.
+    async quick(url, o) {
+      Object.assign(settings, o.settings || {});
+      await loadVideo(await (await fetch(url)).blob());
+      if (o.fps) st.fps = o.fps;
+      startQuick();
+      while (!st.deliveries || (!st.deliveries.length && $('btn-find-next').querySelector('.txt').textContent === 'Finding the ball…')) await new Promise(r => setTimeout(r, 200));
+      await new Promise(r => setTimeout(r, 300));
+      if (!st.deliveries.length) return { failed: true, notes: 'no ball found' };
+      const found = st.deliveries.map(d => [d.k0, d.k1, d.pts.length, d.best ? 'best' : '']);
+      if (o.delivery != null) await selectDelivery(o.delivery);
+      if (o.deliveryAt != null) { let bi = 0; st.deliveries.forEach((d, i) => { if (Math.abs(d.k0 - o.deliveryAt) < Math.abs(st.deliveries[bi].k0 - o.deliveryAt)) bi = i; }); await selectDelivery(bi); }
+      if (o.calFrame) st.calFrame = o.calFrame;
+      st.qBase = o.base; st.qTop = o.top;
+      $('q-tvspeed').value = o.tvSpeed || '';
+      await quickDecide();
+      const r = st.result;
+      return { found, start: st.start, end: st.end, ball: st.ball, decision: st.result && st.result.problems && st.result.problems.length ? 'CHECK SETUP' : r && r.decision,
+               reason: r && r.reason, problems: r && r.problems, speedKmh: r && r.speedKmh, method: r && r.method, conf: st.conf, points: st.points.length, repeatedFrames: st.repeatedFrames,
+               bounce: r && r.bounce && r.bounce.ground, impact: r && r.impactPoint && r.impactPoint.ground, motionUsed: st.motionUsed };
+    },
     async run(url, o) {
       Object.assign(settings, o.settings || {});
       await loadVideo(await (await fetch(url)).blob());   // load it as a local file, like 'Choose video'

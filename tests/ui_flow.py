@@ -19,6 +19,8 @@ with sync_playwright() as p:
     page.fill('input[name=pitchLength]', str(meta['settings']['pitchLength']))
     page.click('#settings-form button[type=submit]')
     page.set_input_files('#file-input', v)
+    # The app now starts the automatic search; this test walks the manual path.
+    page.wait_for_selector('#s-find.active'); page.click('#btn-find-manual')
     page.wait_for_selector('#s-trim.active'); page.wait_for_function("document.getElementById('fps-label').textContent.includes('fps')")
     page.wait_for_function("document.querySelectorAll('#filmstrip img').length >= 10", timeout=30000)
     def go(frame):

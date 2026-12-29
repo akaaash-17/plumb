@@ -46,7 +46,7 @@
     <div class="hero">
       <svg class="logo"><use href="#i-logo"/></svg>
       <h2>Was it plumb?</h2>
-      <p>Ball-tracking LBW reviews from any cricket video — your phone clips, TV replays or a screen recording of YouTube.</p>
+      <p>Ball-tracking LBW reviews from any cricket video. Choose a clip, Plumb finds the ball, you tap the stumps twice.</p>
     </div>
     <div class="tiles">
       <button class="tile primary" id="btn-record"><svg><use href="#i-cam"/></svg><b>Record</b><span>Film a delivery now</span></button>
@@ -73,6 +73,41 @@
   <section id="s-record" class="screen">
     <div class="stage"><video id="live" playsinline muted autoplay></video><div class="pill top" id="rec-hint">Point at the batter's stumps</div></div>
     <div class="actionbar"><button class="btn primary xl" id="btn-rec-toggle">Start recording</button></div>
+  </section>
+
+  <!-- ============ QUICK 1: FIND THE BALL ============ -->
+  <section id="s-find" class="screen">
+    <div class="prompt" id="find-prompt">Looking for the ball…</div>
+    <div class="stage">
+      <canvas id="stage-find"></canvas>
+      <div class="pill tr mono" id="find-label"></div>
+    </div>
+    <div class="seg" id="delivery-seg" hidden></div>
+    <p class="mode-note" id="find-note">Plumb watches every frame for a small, round object flying away from the camera. Nothing to tap.</p>
+    <div class="actionbar"><div class="stack">
+      <button class="btn primary xl progress" id="btn-find-next" disabled><span class="fill"></span><span class="txt">Finding the ball…</span></button>
+      <button class="link center" id="btn-find-manual">Mark the delivery myself instead</button>
+    </div></div>
+  </section>
+
+  <!-- ============ QUICK 2: STUMPS ============ -->
+  <section id="s-stumps" class="screen">
+    <div class="prompt" id="stumps-prompt"></div>
+    <div class="stage">
+      <canvas id="stage-stumps"></canvas>
+      <div class="pill br" id="stumps-frame-lbl"></div>
+    </div>
+    <div class="row gap">
+      <div class="checklist" id="stumps-check"></div>
+      <div class="seg small" id="qframe-seg"><button data-f="start">Release frame</button><button data-f="end">Pad frame</button></div>
+      <button class="iconbtn round" id="btn-stumps-undo" aria-label="Undo last point"><svg><use href="#i-undo"/></svg></button>
+    </div>
+    <div class="card form compact">
+      <div class="field-row"><span>Camera</span><div class="seg small" id="qcam-seg"><button data-c="phone">Phone behind bowler</button><button data-c="tv">TV camera</button></div></div>
+      <div class="field-row"><span>Pitch</span><div class="seg small" id="qpitch-seg"><button data-p="20.12">Full 22 yd</button><button data-p="16">16 m</button><button data-p="14">Gully 14 m</button></div></div>
+      <label class="field inline">TV slow-motion replay? <small>Speed shown on TV, km/h. Leave empty otherwise.</small><input type="number" step="any" inputmode="decimal" id="q-tvspeed" placeholder="e.g. 138"></label>
+    </div>
+    <div class="actionbar"><button class="btn primary xl progress" id="btn-stumps-go" disabled><span class="fill"></span><span class="txt">Get the decision</span></button></div>
   </section>
 
   <!-- ============ 1 TRIM ============ -->
@@ -160,6 +195,7 @@
     <div class="row gap">
       <button class="btn ghost" id="btn-replay"><svg><use href="#i-replay"/></svg>Replay</button>
       <button class="btn ghost" id="btn-save"><svg><use href="#i-share"/></svg>Share video</button>
+      <button class="btn ghost" id="btn-adjust"><svg><use href="#i-undo"/></svg>Adjust</button>
     </div>
     <div id="verdict" class="verdict-card"></div>
     <div class="card feedback">

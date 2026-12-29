@@ -776,6 +776,229 @@
   }
 
   // ------------------------------------------------------------------
+  // 3c. Finding the ball automatically (no tapping)
+  // ------------------------------------------------------------------
+  // Idea: the ball is the small, round thing that moves fast along a smooth
+  // path. Three steps:
+  //  1. "Three-frame differencing": a pixel belongs to something moving in
+  //     frame k if it differs from BOTH the frame before and the frame
+  //     after. (Comparing with only one neighbour would also light up the
+  //     spot the ball just left.) The frames are first lined up with the
+  //     camera-motion estimate, so a shaky or zooming phone is fine.
+  //  2. Group moving pixels into blobs and keep small, roughly round ones:
+  //     candidates. Arms, legs and shadows are big or long, so most drop out.
+  //  3. Link candidates frame to frame into tracks (each step must continue
+  //     the previous motion), then score the tracks: the ball's track is
+  //     long, smooth and travels far. Its first and last frames give the
+  //     release and the pad — what you used to mark by hand.
+  // Runs on a small copy of each frame (640 px wide): fast, no GPU.
+
+  const AUTO_W = 640;
+  function rgbDiffAt(a, b, i, j) {
+    const d = a.data, e = b.data;
+    return Math.max(Math.abs(d[i] - e[j]), Math.abs(d[i + 1] - e[j + 1]), Math.abs(d[i + 2] - e[j + 2]));
+  }
+  // A repeated frame is a copy: almost no pixel changes clearly. (A still
+  // camera with only the ball moving still changes a few pixels a lot, so
+  // we count strongly changed pixels instead of averaging.)
+  function changedPixels(a, b) {
+    const d = a.data, e = b.data; let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (Math.max(Math.abs(d[i] - e[i]), Math.abs(d[i + 1] - e[i + 1]), Math.abs(d[i + 2] - e[i + 2])) > 30 && ++n > 4) break;
+    return n;
+  }
+
+  class BallFinder {
+    constructor(W, H, opts) {
+      this.W = W; this.H = H;
+      this.o = Object.assign({ thresh: 30, minArea: 3, maxR: 0.035 * W, dup: 0.35 }, opts || {});
+      this.buf = []; this.frames = []; this.repeats = 0; this.last = null;
+    }
+    // img: ImageData W×H; k: frame number in the video; t: its time (s)
+    push(img, k, t) {
+      const G = toGray(img, 1);
+      if (this.last && changedPixels(img, this.last.img) <= 4) { this.repeats++; return; }   // repeated frame
+      const f = { img, G, k, t, M: null, cands: [] };
+      if (this.last) { const m = estimateMotion(this.last.G, G, { r: 6, search: 10 }); f.M = m.M; }   // previous -> this
+      this.last = f;
+      this.buf.push(f); if (this.buf.length > 3) this.buf.shift();
+      if (this.buf.length === 3) this.detect(this.buf[0], this.buf[1], this.buf[2]);
+      this.frames.push({ k, t, cands: f.cands });
+    }
+    detect(p, c, n) {
+      const W = this.W, H = this.H, T = this.o.thresh;
+      const Mpc = c.M ? invertSim(c.M) : IDENTITY_SIM;   // a point in c -> where it was in p
+      const Mcn = n.M || IDENTITY_SIM;                    // a point in c -> where it is in n
+      const mask = new Uint8Array(W * H), B = 3, cd = c.img.data, pd = p.img.data, nd = n.img.data;
+      const [a1, b1, t1x, t1y] = Mpc, [a2, b2, t2x, t2y] = Mcn;
+      for (let y = B; y < H - B; y++) for (let x = B; x < W - B; x++) {
+        const i = (y * W + x) * 4;
+        const px = Math.round(a1 * x - b1 * y + t1x), py = Math.round(b1 * x + a1 * y + t1y);
+        if (px < 0 || py < 0 || px >= W || py >= H) continue;
+        let j = (py * W + px) * 4;
+        if (Math.max(Math.abs(cd[i] - pd[j]), Math.abs(cd[i + 1] - pd[j + 1]), Math.abs(cd[i + 2] - pd[j + 2])) <= T) continue;
+        const nx = Math.round(a2 * x - b2 * y + t2x), ny = Math.round(b2 * x + a2 * y + t2y);
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        j = (ny * W + nx) * 4;
+        if (Math.max(Math.abs(cd[i] - nd[j]), Math.abs(cd[i + 1] - nd[j + 1]), Math.abs(cd[i + 2] - nd[j + 2])) > T) mask[y * W + x] = 1;
+      }
+      const seen = new Uint8Array(W * H), stack = [], d = c.img.data, maxA = Math.PI * this.o.maxR * this.o.maxR;
+      for (let k = 0; k < mask.length; k++) {
+        if (!mask[k] || seen[k]) continue;
+        let a = 0, sx = 0, sy = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1, cr = 0, cg = 0, cb = 0;
+        stack.length = 0; stack.push(k); seen[k] = 1;
+        while (stack.length) {
+          const q = stack.pop(), qx = q % W, qy = (q / W) | 0;
+          a++; sx += qx; sy += qy; cr += d[q * 4]; cg += d[q * 4 + 1]; cb += d[q * 4 + 2];
+          if (qx < x0) x0 = qx; if (qx > x1) x1 = qx; if (qy < y0) y0 = qy; if (qy > y1) y1 = qy;
+          for (const nb of [q - 1, q + 1, q - W, q + W]) if (nb >= 0 && nb < mask.length && mask[nb] && !seen[nb]) { seen[nb] = 1; stack.push(nb); }
+        }
+        if (a < this.o.minArea || a > maxA) continue;
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        if (a / (bw * bh) < 0.3 || Math.max(bw, bh) / Math.min(bw, bh) > 3.5) continue;   // not round enough
+        c.cands.push({ x: sx / a + 0.5, y: sy / a + 0.5, r: Math.sqrt(a / Math.PI), col: [cr / a, cg / a, cb / a], k: c.k, t: c.t });
+      }
+    }
+    // Link candidates into tracks and return the best ones, best first.
+    // Seeds: three candidates in three frames that move at a steady speed
+    // (a thrown ball does; random flicker doesn't). Each seed is then grown
+    // forwards and backwards, allowing the up/down motion to flip once at
+    // the bounce.
+    finish() {
+      const F = this.frames, W = this.W, cell = 24;
+      F.forEach((f, i) => { f.i = i; f.grid = new Map(); f.cands.forEach(c => { c.i = i; const key = ((c.x / cell) | 0) + ',' + ((c.y / cell) | 0); if (!f.grid.has(key)) f.grid.set(key, []); f.grid.get(key).push(c); }); });
+      const near = (f, x, y, rad) => {
+        const out = [], g0 = ((x - rad) / cell) | 0, g1 = ((x + rad) / cell) | 0, h0 = ((y - rad) / cell) | 0, h1 = ((y + rad) / cell) | 0;
+        for (let gx = g0; gx <= g1; gx++) for (let gy = h0; gy <= h1; gy++) { const l = f.grid.get(gx + ',' + gy); if (l) for (const c of l) if (Math.hypot(c.x - x, c.y - y) <= rad) out.push(c); }
+        return out;
+      };
+      const sizeOk = (a, b) => { const r = (a.r + 0.7) / (b.r + 0.7); return r > 0.5 && r < 2; };
+      const colD = (a, b) => Math.abs(a.col[0] - b.col[0]) + Math.abs(a.col[1] - b.col[1]) + Math.abs(a.col[2] - b.col[2]);
+      // Velocities are per video frame (k), not per list entry: frames can be
+      // missing (repeats removed, or skipped while the video played).
+      // grow in one direction (dir = +1 forwards, -1 backwards)
+      const grow = (pts, dir) => {
+        let flipped = false;
+        for (;;) {
+          const L = pts[pts.length - 1], Q = pts[pts.length - 2], dk = (L.k - Q.k) || 1;
+          const v = [(L.x - Q.x) / dk, (L.y - Q.y) / dk], sp = Math.hypot(v[0], v[1]);
+          let best = null, bs = Infinity;
+          for (let g = 1; g <= 3; g++) {
+            const f = F[L.i + dir * g]; if (!f) break;
+            const dt = f.k - L.k;
+            if (Math.abs(dt) > 6) break;
+            const preds = [[L.x + v[0] * dt, L.y + v[1] * dt]];
+            if (!flipped) preds.push([L.x + v[0] * dt, L.y - v[1] * dt]);       // bounce: up/down flips
+            const gate = 3 + 0.35 * sp * Math.abs(dt) + 0.4 * L.r;
+            for (let pi = 0; pi < preds.length; pi++) for (const c of near(f, preds[pi][0], preds[pi][1], gate)) {
+              if (!sizeOk(c, L)) continue;
+              const sc = Math.hypot(c.x - preds[pi][0], c.y - preds[pi][1]) / gate + colD(c, L) / 250 + 0.3 * (g - 1) + 0.2 * pi;
+              if (sc < bs) { bs = sc; best = { c, flip: pi === 1 }; }
+            }
+            if (best) break;
+          }
+          if (!best) return pts;
+          if (best.flip) flipped = true;
+          pts.push(best.c);
+        }
+      };
+      const used = new Set(), tracks = [];
+      for (let i = 0; i + 2 < F.length; i++) for (const c1 of F[i].cands) {
+        if (used.has(c1)) continue;
+        const k1 = F[i].k, k2 = F[i + 1].k, k3 = F[i + 2].k;
+        if (k3 - k1 > 8) continue;
+        for (const c2 of near(F[i + 1], c1.x, c1.y, 0.12 * W * (k2 - k1))) {
+          const vx = (c2.x - c1.x) / (k2 - k1), vy = (c2.y - c1.y) / (k2 - k1), sp = Math.hypot(vx, vy);
+          if (sp < 1 || !sizeOk(c1, c2) || colD(c1, c2) > 150) continue;
+          const c3s = near(F[i + 2], c2.x + vx * (k3 - k2), c2.y + vy * (k3 - k2), 2 + 0.3 * sp * (k3 - k2)).filter(c => sizeOk(c, c2) && colD(c, c2) < 150);
+          if (!c3s.length) continue;
+          const fwd = grow([c1, c2, c3s[0]], 1);
+          const back = grow([c3s[0], c2, c1], -1);
+          const pts = back.slice(3).reverse().concat(fwd);
+          if (pts.length >= 6) { pts.forEach(p => used.add(p)); tracks.push({ pts }); break; }
+        }
+      }
+      const scored = tracks.map(tr => { const t = trimTrack(tr); return Object.assign(t, scoreTrack(t.pts, W)); }).filter(tr => tr.score > 0).sort((a, b) => b.score - a.score);
+      this.scored = scored;
+      const picks = [];
+      for (const t of scored) {
+        const tr = t;
+        if (picks.some(p => Math.min(t.k1, p.k1) - Math.max(t.k0, p.k0) > 3)) continue;   // same stretch of video (touching is fine)
+        if (tr.score < Math.max(5, 0.15 * (picks.length ? picks[0].score : 0))) break;
+        picks.push(t);
+        if (picks.length >= 5) break;
+      }
+      return picks;
+    }
+  }
+
+  function scoreTrack(P, W) {
+    const n = P.length;
+    const disp = Math.hypot(P[n - 1].x - P[0].x, P[n - 1].y - P[0].y);
+    if (disp < 0.05 * W) return { score: 0 };
+    let path = 0, jumps = 0, flipsX = 0;
+    for (let i = 1; i < n; i++) {
+      path += Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y) / ((P[i].k - P[i - 1].k) || 1);
+      const sr = P[i].r / P[i - 1].r; if (sr > 1.8 || sr < 0.55) jumps++;
+      if (i >= 2) { const a = P[i - 1].x - P[i - 2].x, b = P[i].x - P[i - 1].x; if (a * b < 0 && Math.abs(a) > 1 && Math.abs(b) > 1) flipsX++; }
+    }
+    const meanSpeed = path / (n - 1);
+    if (meanSpeed < 0.6) return { score: 0 };
+    // From behind the bowler the ball is let go above the pitch and drops
+    // towards it, so it first moves DOWN the screen (until the bounce).
+    const early = P[Math.max(1, Math.floor(0.6 * (n - 1)))];
+    if (early.y - P[0].y < 0.02 * W) return { score: 0 };
+    // Smoothness: how far each point is from the line through its neighbours
+    // (median, so the one sharp corner at the bounce doesn't count).
+    const devs = [];
+    for (let i = 1; i < n - 1; i++) {
+      const a = P[i - 1], b = P[i], c = P[i + 1], u = (b.k - a.k) / ((c.k - a.k) || 1);
+      devs.push(Math.hypot(b.x - (a.x + u * (c.x - a.x)), b.y - (a.y + u * (c.y - a.y))));
+    }
+    const dev = median(devs);
+    const smooth = 1 / (1 + Math.max(0, dev - 0.25 * meanSpeed) / 2);
+    // Filmed from behind the bowler, the ball flies AWAY from the camera, so
+    // it gets smaller. Things rolling towards the camera, or people walking,
+    // don't. This one clue removes most wrong tracks.
+    // (Median size of the first half vs the second half, so one odd blob at
+    // either end can't fake it.)
+    const h = Math.floor(n / 2);
+    const ratio = median(P.slice(0, h).map(p => p.r)) / median(P.slice(n - h).map(p => p.r));
+    const shrink = Math.min(1, Math.max(0.03, (ratio - 1) / 0.3));
+    if (median(P.map(p => p.r)) < 1.4) return { score: 0 };   // specks: too small to trust
+    const score = n * smooth * shrink * Math.min(1, disp / (0.15 * W)) / (1 + 0.5 * jumps + 2 * Math.max(0, flipsX - 1));
+    return { score, meanSpeed, dev, shrink, jumps, flipsX };
+  }
+
+  // The ball can be tracked a little before release (in the hand) and after
+  // the pad (rolling away). Cut where the sideways motion reverses — the
+  // pad sends it the other way.
+  function trimTrack(tr) {
+    let P = tr.pts;
+    for (let i = 3; i < P.length - 1; i++) {
+      const a = P[i].x - P[i - 1].x, b = P[i + 1].x - P[i].x;
+      if (a * b < 0 && Math.abs(b) > 1.5 && Math.abs(a) > 1.5) { P = P.slice(0, i + 2); break; }
+    }
+    return { pts: P, k0: P[0].k, k1: P[P.length - 1].k };
+  }
+
+  // ------------------------------------------------------------------
+  // 3d. Stumps from two taps
+  // ------------------------------------------------------------------
+  // The quick flow asks for just the bottom and the top of the batter's
+  // stumps (middle stump). Their real height (71 cm, or what Settings says)
+  // fixes the scale, and the real width:height ratio gives the two base
+  // corners the camera fit needs. Height is used because a batter standing
+  // in front often hides part of the stumps' width, but rarely the top or
+  // the bottom.
+  function tapsFromBaseTop(base, top, settings) {
+    const s = Object.assign({}, DEFAULTS, settings || {});
+    const dx = top[0] - base[0], dy = top[1] - base[1], h = Math.hypot(dx, dy);
+    if (h < 8 || dy > -0.5 * h) return null;          // top must be clearly above the base
+    const w = h * s.stumpWidth / s.stumpHeight, ux = -dy / h, uy = dx / h;   // across the stumps
+    return { farL: [base[0] - ux * w / 2, base[1] - uy * w / 2], farR: [base[0] + ux * w / 2, base[1] + uy * w / 2], top: top.slice() };
+  }
+
+  // ------------------------------------------------------------------
   // 4. Finding the bounce and the impact
   // ------------------------------------------------------------------
   // Filmed from behind the bowler, the ball moves DOWN the screen while it
@@ -1165,7 +1388,7 @@
   const api = {
     DEFAULTS, solve, polyfit, polyval, median, rng, gauss,
     homography, applyH, invert3, makeCalibration, toGround, toImage, lateralAt, lm, cameraFromParams, fitCamera, flightPos, fitFlight,
-    ColorTracker, regionReader, detectEvents, toGray, estimateMotion, MotionTracker, applySim, composeSim, invertSim, IDENTITY_SIM, analyseWithKnownSpeed, nearDistanceFor, analyse, sanityProblems, checkTaps, confidence, circleRectOverlap, lineVerdict, decide, sideOf,
+    ColorTracker, regionReader, detectEvents, toGray, estimateMotion, MotionTracker, applySim, composeSim, invertSim, IDENTITY_SIM, analyseWithKnownSpeed, nearDistanceFor, analyse, sanityProblems, checkTaps, BallFinder, AUTO_W, tapsFromBaseTop, confidence, circleRectOverlap, lineVerdict, decide, sideOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlumbCore = api;
