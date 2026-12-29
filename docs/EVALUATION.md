@@ -88,6 +88,21 @@ Rows are the truth, columns are Plumb's answer.
 - **Batter's stumps only:** Plumb has to *guess* where the camera stands. The test deliberately gets that guess wrong by up to ±50% (phone) or ±40% (TV), as you would in real life. Decisions hold up well; the speed suffers most (6% error), because it depends directly on distances.
 - **Slowed replay:** the video plays 4× slower than real time and Plumb is told only the speed shown on TV. It recovers the slow-motion factor from that and decides correctly 93% of the time.
 
+
+### Sanity checks: false-alarm rate
+
+`npm run bench:modes` also reports **false alarm**: the share of correctly set-up simulated deliveries where Plumb wrongly said "Check setup" (N = 300 each).
+
+| Scenario | False alarm |
+|---|---|
+| Phone, stumps + markers | 0.0% |
+| TV view, both stumps | 0.0% |
+| Phone, batter's stumps only | 0.0% |
+| TV view, batter's stumps only | 0.0% |
+| TV replay slowed 4×, TV speed used | 1.3% |
+
+On the real clip that produced −855 km/h, every wrong "bowler's stumps" placement we tried was caught: either before analysis (taps check) or after it (bounce off the pitch, impossible speed). See LESSONS 11b.
+
 ## 3. Is the confidence honest? (Calibration)
 
 Plumb's confidence figure comes from re-running the decision 120 times with small random errors in the tracked dots, your taps and (in stumps-only mode) the guessed camera position (LESSONS.md §9). A confidence figure is only useful if it is **calibrated**: when it says "very sure", it should be right.

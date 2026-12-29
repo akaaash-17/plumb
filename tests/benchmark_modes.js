@@ -23,7 +23,7 @@ const SCENARIOS = [
 
 function run(sc, seed) {
   const rand = Core.rng(seed);
-  let right = 0, total = 0, wrongWay = 0, fails = 0;
+  let right = 0, total = 0, wrongWay = 0, fails = 0, alarms = 0, runs = 0;
   const speedErr = [];
   for (let i = 0; i < N; i++) {
     const c = CAMS[sc.cam]();
@@ -46,6 +46,8 @@ function run(sc, seed) {
     if (sc.knownSpeed) r = Core.analyseWithKnownSpeed(ev.points, ev, cal, s, dl.speedAvg * 3.6).result;
     else r = Core.analyse(ev.points, ev, cal, s);
     if (!r.ok) { fails++; continue; }
+    // A valid setup should never trip the "check setup" alarms.
+    runs++; if (r.problems.length || Core.checkTaps(taps, sc.mode)) { alarms++; if (process.env.WHY) console.log(sc.name.slice(0,12), Core.checkTaps(taps, sc.mode) ? "TAPS" : r.problems.join(" | ")); }
     const t = dl.truth.decision;
     if (t !== "UMPIRE'S CALL") {
       total++;
@@ -55,11 +57,11 @@ function run(sc, seed) {
     if (!sc.knownSpeed) speedErr.push(Math.abs(r.speedKmh - dl.speedAvg * 3.6) / (dl.speedAvg * 3.6));
   }
   const med = speedErr.length ? Core.median(speedErr) : null;
-  return { name: sc.name, n: N, fails, clearCaseAccuracy: right / total, wrongWayRate: wrongWay / total, speedErrMedian: med };
+  return { name: sc.name, n: N, fails, clearCaseAccuracy: right / total, wrongWayRate: wrongWay / total, speedErrMedian: med, falseAlarmRate: alarms / runs };
 }
 
 const out = SCENARIOS.map((sc, i) => run(sc, 7000 + i));
 const pct = (v) => v == null ? '—' : (100 * v).toFixed(1) + '%';
-console.log('Scenario'.padEnd(58) + 'right'.padEnd(9) + 'wrong-way'.padEnd(11) + 'speed err'.padEnd(11) + 'failed');
-for (const r of out) console.log(r.name.padEnd(58) + pct(r.clearCaseAccuracy).padEnd(9) + pct(r.wrongWayRate).padEnd(11) + pct(r.speedErrMedian).padEnd(11) + r.fails);
+console.log('Scenario'.padEnd(58) + 'right'.padEnd(9) + 'wrong-way'.padEnd(11) + 'speed err'.padEnd(11) + 'failed'.padEnd(8) + 'false alarm');
+for (const r of out) console.log(r.name.padEnd(58) + pct(r.clearCaseAccuracy).padEnd(9) + pct(r.wrongWayRate).padEnd(11) + pct(r.speedErrMedian).padEnd(11) + String(r.fails).padEnd(8) + pct(r.falseAlarmRate));
 if (process.argv.includes('--json')) require('fs').writeFileSync(require('path').join(__dirname, '..', 'docs', 'benchmark_modes.json'), JSON.stringify(out, null, 2));

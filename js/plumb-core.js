@@ -477,6 +477,11 @@
       const speed = Math.hypot(last.x - prev.x, last.y - prev.y);
       const half = Math.max(24, 2 * speed + 6 * r) * Math.pow(1.6, this.misses);
       const d = this.detect(getRegion, p, half);
+      // Many edited or re-uploaded videos repeat each frame (30 fps shown at
+      // 60 fps). A flying ball never sits still for a frame, so a ball found
+      // in exactly the same place means a repeated frame: skip it, or the
+      // path turns into a staircase and the prediction goes wrong.
+      if (d && Math.hypot(d.x - last.x, d.y - last.y) < 1 && Math.abs(d.r - last.r) < 0.15 * last.r + 0.6) return Object.assign({ dup: true }, d);
       if (d) { this.hist.push(d); this.misses = 0; return d; }
       this.misses++;
       return null;
@@ -936,7 +941,49 @@
       fitRms: m.fitRms == null ? null : m.fitRms, flight: m.flight || null,
     });
     if (m.fitRms != null && m.fitRms > 3) out.notes.push('The tracked dots do not fit a clean flight well — the track may contain wrong detections.');
+    out.problems = sanityProblems(out, s);
     return out;
+  }
+
+  // ------------------------------------------------------------------
+  // Sanity checks: is the answer physically possible at all?
+  // ------------------------------------------------------------------
+  // The confidence number only says "small errors in the taps would not
+  // change the answer". It cannot notice a BIG error, like tapping the
+  // wrong things as the bowler's stumps: every shaken copy is then wrong
+  // in the same way, and the confidence comes out 100%. So before showing
+  // any decision we check the answer against simple facts of cricket.
+  // If one fails, the setup is wrong and no decision is shown.
+  function sanityProblems(out, s) {
+    const probs = [], L = s.pitchLength, rel = L - s.releaseFromStumps;
+    const b = out.bounce && out.bounce.ground, ip = out.impactPoint && out.impactPoint.ground;
+    if (b && (b[1] < -0.5 || b[1] > rel + 0.3))
+      probs.push(`The bounce came out ${b[1].toFixed(1)} m from the batter's stumps, outside the ${L.toFixed(1)} m pitch.`);
+    else if (b && b[1] > 0.65 * L)
+      probs.push(`The bounce came out ${b[1].toFixed(1)} m from the batter's stumps, right by the bowler's feet. Even a very short ball lands nearer the batter than that, so the pitch length or the pitch marks are probably wrong.`);
+    // (The pad point's distance down the pitch is not checked: it is measured
+    // a frame or two late at high speed, so in testing it often landed well
+    // behind the stumps even when the decision was right. A check that
+    // fires on good reviews teaches people to ignore it.)
+    if ((b && Math.abs(b[0]) > 3) || (ip && Math.abs(ip[0]) > 3))
+      probs.push('The ball came out more than 3 m to the side of the stumps.');
+    if (!(out.speedKmh > 15 && out.speedKmh < 200))
+      probs.push(`A speed of ${Math.round(out.speedKmh)} km/h is not possible for a bowled ball.`);
+    return probs;
+  }
+
+  // Taps for 'Both stumps' or 'Stumps + markers': the near pair is closer
+  // to the camera, so it must sit lower in the picture and look wider.
+  function checkTaps(taps, mode) {
+    if (mode === 'single' || !taps.farL || !taps.farR || !taps.nearL || !taps.nearR) return null;
+    const farW = Math.hypot(taps.farR[0] - taps.farL[0], taps.farR[1] - taps.farL[1]);
+    const nearW = Math.hypot(taps.nearR[0] - taps.nearL[0], taps.nearR[1] - taps.nearL[1]);
+    const farY = (taps.farL[1] + taps.farR[1]) / 2, nearY = (taps.nearL[1] + taps.nearR[1]) / 2;
+    const what = mode === 'markers' ? 'markers' : "bowler's stumps";
+    if (nearY < farY + 0.3 * farW || nearW < farW)
+      return `The ${what} should look wider and sit lower in the picture than the batter's stumps, because they are nearer the camera.` +
+        (mode === 'stumps' ? " If the bowler's stumps are not in the video, choose \u201cBatter's stumps only\u201d." : '');
+    return null;
   }
 
   function wicketVerdict(Xs, Zs, R, s) {
@@ -1118,7 +1165,7 @@
   const api = {
     DEFAULTS, solve, polyfit, polyval, median, rng, gauss,
     homography, applyH, invert3, makeCalibration, toGround, toImage, lateralAt, lm, cameraFromParams, fitCamera, flightPos, fitFlight,
-    ColorTracker, regionReader, detectEvents, toGray, estimateMotion, MotionTracker, applySim, composeSim, invertSim, IDENTITY_SIM, analyseWithKnownSpeed, nearDistanceFor, analyse, confidence, circleRectOverlap, lineVerdict, decide, sideOf,
+    ColorTracker, regionReader, detectEvents, toGray, estimateMotion, MotionTracker, applySim, composeSim, invertSim, IDENTITY_SIM, analyseWithKnownSpeed, nearDistanceFor, analyse, sanityProblems, checkTaps, confidence, circleRectOverlap, lineVerdict, decide, sideOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlumbCore = api;

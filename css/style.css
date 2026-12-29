@@ -201,3 +201,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
 #toast.show { opacity: 1; transform: translateX(-50%); }
 
 @media (min-width: 760px) { .hero h2 { font-size: 40px; } }
+
+/* v2.1: setup warnings */
+.prompt.warn { color: var(--call, #ffb020); font-size: 14px; font-weight: 600; }
+.prompt.warn::before { background: var(--call, #ffb020); box-shadow: 0 0 0 5px rgba(255,176,32,.2); }
+.fixlist { margin: 6px 0 0 18px; padding: 0; display: grid; gap: 6px; font-size: 14px; line-height: 1.4; }

@@ -191,6 +191,28 @@ This is the most important lesson in the project, and the most important skill i
 11. **A confidently wrong answer.** The flight fit found an impossible bounce, and all the confidence re-runs agreed with it. Lesson: confidence built on a broken model is worthless; guard the model first.
 12. **A test that tapped the wrong spot.** Chrome numbered this video's frames one step differently from ffmpeg, so the scripted test tapped where the ball *had been*. Lesson: when a test fails, check the test before blaming the code.
 
+## 11b. The −855 km/h review: confidence is not correctness
+
+A real test on a YouTube clip came back **NOT OUT, −855 km/h, confidence 100%**. Three things went wrong, and each taught something.
+
+**1. The wrong setup mode.** The clip was filmed from behind the bowler, and there are no bowler's stumps in the picture, but the review used *Both stumps*. Points 3–4 had to be tapped on something else, and Plumb treated them as stumps 20.12 m from the batter. The bounce then landed 20–24 m from the batter, *behind the bowler's release point*. Speed is distance ÷ time, and the distance came out negative, so the speed did too.
+
+**2. Confidence measures stability, not truth.** The confidence figure shakes the taps a little 120 times and counts how often the answer stays the same. When the setup is badly wrong, every shaken copy is wrong in the same way, so the answer never changes: 100%. A model can be **confidently wrong**. That is why ML systems pair confidence with *sanity checks*: rules from the real world that no correct answer can break.
+
+Plumb now checks before it shows any decision:
+- the bowler's stumps (or markers) must look **wider and lower** in the picture than the batter's stumps, because they are nearer the camera;
+- the bounce must be on the pitch, and not by the bowler's feet;
+- the ball must stay within 3 m of the stumps sideways;
+- the speed must be between 15 and 200 km/h.
+
+If any check fails, the result says **Check setup** and lists what to fix, instead of a verdict.
+
+**3. Repeated frames.** The clip is 30 fps footage saved at 60 fps, so every frame appears twice. The tracker saw the ball stand still, then jump, then stand still. Its prediction went wrong at the bounce, and it lost the ball exactly at the most important frame. A flying ball never stays in one place for a frame, so a "still" ball now means a repeated frame, and Plumb skips it.
+
+**Evaluating the fix.** A new check is only useful if it stays quiet on good reviews. A check that fires on correct answers teaches people to ignore it. So the benchmark now also counts **false alarms**: how often a check fires on a correctly set-up simulated delivery. The first version also checked where the pad hit was, and it fired on 4–33% of good reviews, because that point is measured a frame or two late at high speed. It was removed. The final checks fire on 0% of good reviews in four scenarios, and 1.3% for slowed TV replays.
+
+A second honest fix: when Plumb falls back to its simpler method, it now never claims more than **80%**. In the benchmark that method is right only 84–91% of the time, so showing 100% would be a lie.
+
 ## 12. Where to take it next
 
 - **A trained detector (YOLO)** for the ball, stumps and crease, trained in Colab on public cricket datasets plus your own labelled frames, then run in the browser with ONNX Runtime Web. Measure it against the colour tracker with the tracking check.

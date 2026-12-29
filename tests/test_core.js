@@ -98,4 +98,20 @@ test('off and leg swap for a left-hander', () => {
   assert.strictEqual(Core.sideOf(-0.3, { rightHanded: false }), 'leg');
 });
 
+test("wrong bowler's-stumps taps are caught before analysis", () => {
+  const far = { farL: [1032, 540], farR: [1054, 540] };
+  assert.ok(Core.checkTaps(Object.assign({ nearL: [950, 470], nearR: [1150, 470] }, far), 'stumps'), 'near pair above the batter');
+  assert.ok(Core.checkTaps(Object.assign({ nearL: [1035, 700], nearR: [1050, 700] }, far), 'stumps'), 'near pair narrower');
+  assert.strictEqual(Core.checkTaps(Object.assign({ nearL: [700, 1000], nearR: [1200, 1000] }, far), 'stumps'), null);
+  assert.strictEqual(Core.checkTaps(far, 'single'), null);
+});
+
+test('impossible answers are flagged instead of decided', () => {
+  const s = Object.assign({}, Core.DEFAULTS);
+  const bad = { speedKmh: -855, bounce: { ground: [0.05, 23.8] }, impactPoint: { ground: [0.3, 28.6] } };
+  assert.ok(Core.sanityProblems(bad, s).length >= 2, 'bounce beyond the pitch and a negative speed');
+  const good = { speedKmh: 120, bounce: { ground: [0.05, 5.2] }, impactPoint: { ground: [0.02, 1.6] } };
+  assert.strictEqual(Core.sanityProblems(good, s).length, 0);
+});
+
 console.log(`\n${passed} tests passed`);

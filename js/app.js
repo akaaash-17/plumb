@@ -339,10 +339,12 @@
     }
     steps().forEach((s, i) => { if (T[s[0]]) dot(ctx, T[s[0]], sc, Y, 5, String(i + 1)); });
     const nx = nextStep(), all = steps();
-    $('cal-prompt').textContent = nx ? `${all.indexOf(nx) + 1} · ${nx[1]}` : 'All set — check the yellow lines follow the stumps';
+    const tapWarn = nx ? null : Core.checkTaps(T, settings.calMode);
+    $('cal-prompt').textContent = nx ? `${all.indexOf(nx) + 1} · ${nx[1]}` : tapWarn ? '⚠ ' + tapWarn : 'All set — check the yellow lines follow the stumps';
+    $('cal-prompt').classList.toggle('warn', !!tapWarn);
     $('cal-frame-lbl').textContent = st.calFrame === 'end' ? 'After-pad frame' : 'Release frame';
     $('cal-check').innerHTML = all.map((s, i) => `<span class="${T[s[0]] ? 'done' : nx === s ? 'now' : ''}" title="${s[1]}">${i + 1}</span>`).join('');
-    $('btn-cal-next').disabled = !!nx;
+    $('btn-cal-next').disabled = !!nx || !!tapWarn;
   }
   picker('stage-cal', (p) => { const nx = nextStep(); if (nx) st.taps[nx[0]] = p; drawCal(); }, drawCal);
   $('btn-cal-undo').onclick = () => {
@@ -403,11 +405,13 @@
     let mt = null; const Ms = {};
     if (motionOn) { mt = new Core.MotionTracker(fullFrame(), { avoid: { x: st.ball[0], y: st.ball[1], r: 0.12 * W } }); Ms[st.start] = Core.IDENTITY_SIM; }
     const raw = [{ k: st.start, x: tr.hist[0].x, y: tr.hist[0].y, r: tr.hist[0].r }];
+    st.repeatedFrames = 0;
     let lost = 0, k;
     for (k = st.start + 1; k <= st.end; k++) {
       await seek(frameTime(k));
       const d = tr.step(grabFrame());
       if (mt) { mt.track(fullFrame()); Ms[k] = mt.M.slice(); }
+      if (d && d.dup) { st.repeatedFrames++; continue; }   // a repeated frame: no new information
       if (d) { raw.push({ k, x: d.x, y: d.y, r: d.r }); lost = 0; } else if (++lost > 6) break;
       onProgress && onProgress((k - st.start) / (st.end - st.start), raw);
     }
@@ -471,6 +475,8 @@
   $('ev-fulltoss').onchange = () => drawEvents(false);
 
   function runAnalysis(ev, s) {
+    const tapWarn = Core.checkTaps(st.taps, s.calMode);
+    if (tapWarn) return { error: tapWarn };
     const cal = Core.makeCalibration(st.taps, s);
     if (!cal) return { error: 'The pitch marks do not work. Go back and re-tap them.' };
     const tv = +$('ev-tvspeed').value;
@@ -489,14 +495,45 @@
     if (a.error) { toast(a.error); return; }
     if (!a.res.ok) { toast(a.res.notes[0] || 'Could not decide.'); return; }
     Object.assign(st, { cal: a.cal, result: a.res, settingsUsed: s, conf: null, timeScale: a.timeScale, analysedPoints: a.pts });
-    show('result'); renderVerdict();
+    show('result');
+    if (a.res.problems.length) { renderProblems(); return; }   // impossible answer: show what to fix, no decision
+    renderVerdict();
     await new Promise(r => setTimeout(r, 30));
-    st.conf = Core.confidence(a.pts, { bounce: ev.bounce, impact: a.res.impactPoint.index }, st.taps, s, 120, { cam: a.cal.cam, flight: a.res.flight });
+    st.conf = capConfidence(Core.confidence(a.pts, { bounce: ev.bounce, impact: a.res.impactPoint.index }, st.taps, s, 120, { cam: a.cal.cam, flight: a.res.flight }), a.res);
     saveReview(); renderVerdict();
     await playReview(false);
   };
 
   // ================================================================ RESULT
+  // The simpler fallback method was right about 84–91% of the time in the
+  // benchmark, so it never claims more than 80% — the shaking test alone
+  // cannot see its systematic errors.
+  const SIMPLE_CAP = 0.8;
+  function capConfidence(conf, res) {
+    if (!conf || res.method !== 'simple') return conf;
+    const top = conf[res.decision] || 0;
+    if (top > SIMPLE_CAP) { conf[res.decision] = SIMPLE_CAP; conf.uncertain = (conf.uncertain || 0) + top - SIMPLE_CAP; }
+    return conf;
+  }
+  function renderProblems() {
+    const r = st.result, cal = settings.calMode;
+    const fixes = [];
+    if (cal !== 'single') fixes.push(`<li><b>Pitch marks.</b> ${cal === 'stumps' ? "Points 3–4 must be the bottom of the <i>bowler's</i> stumps. If they aren't in the video, choose <b>Batter's stumps only</b>." : 'Points 3–4 must be your two markers, and their distance must be right.'}${cal === 'stumps' ? ` Pitch length is set to ${(+settings.pitchLength).toFixed(1)} m — gully pitches are often shorter (Settings).` : ''}</li>`);
+    else fixes.push(`<li><b>Pitch marks.</b> Tap the bottom-left and bottom-right of the batter's stumps, then the top. Check the camera distance and the pitch length (Settings).</li>`);
+    fixes.push(`<li><b>Delivery marks.</b> Release = first frame the ball is out of the hand. After the pad = 2–3 frames after it hits, not later.</li>`);
+    fixes.push(`<li><b>Bounce and pad.</b> On step 4, the white ring must be where the ball hits the ground and the red ring where it hits the pad.</li>`);
+    $('verdict').className = 'verdict-card call';
+    $('verdict').innerHTML = `
+      <div class="vtop"><div><div class="vlabel">No decision</div><div class="vdecision">Check setup</div>
+      <div class="vreason">The tracking gave an answer that can't happen in cricket, so Plumb won't show OUT or NOT OUT.</div></div></div>
+      <div class="notes">${r.problems.map(n => `<p>⚠ ${n}</p>`).join('')}</div>
+      <div class="notes"><p><b>Most likely fix:</b></p><ul class="fixlist">${fixes.join('')}</ul></div>
+      <div class="row gap"><button class="btn ghost" id="btn-fix-cal">Fix pitch marks</button><button class="btn ghost" id="btn-fix-trim">Fix delivery marks</button></div>`;
+    $('btn-fix-cal').onclick = () => { show('cal'); setupCal(); };
+    $('btn-fix-trim').onclick = () => show('trim');
+    $('btn-replay').disabled = $('btn-save').disabled = true;
+    const { ctx } = stage('stage-result'); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  }
   function reviewData(record) {
     return { canvas: $('stage-result'), video, seek, mediaTime, points: st.analysedPoints, result: st.result, cal: st.cal, conf: st.conf,
              settings: st.settingsUsed, record, refTime: frameTime(refIdx()), mode: settings.calMode, refToFrame: st.refToFrame };
@@ -530,14 +567,14 @@
         <div class="metric"><small>${speedLabel}</small><b>${Math.round(speedVal)}<span>km/h</span></b></div>
         <div class="metric"><small>Setup</small><b style="font-size:15px">${modeName(settings.calMode)}</b><small>${st.motionUsed ? 'moving camera corrected' : 'still camera'}</small></div>
       </div>
-      ${r.notes.length || st.result.method === 'simple' ? `<div class="notes">${r.notes.map(n => `<p>⚠ ${n}</p>`).join('')}${st.result.method === 'simple' ? '<p>⚠ The ball’s flight didn’t match a clean gravity path (a light ball, or a shaky track), so Plumb used its simpler, less precise method.</p>' : ''}</div>` : ''}
+      ${r.notes.length || st.result.method === 'simple' ? `<div class="notes">${r.notes.map(n => `<p>⚠ ${n}</p>`).join('')}${st.result.method === 'simple' ? '<p>⚠ The ball’s flight didn’t match a clean gravity path (a light ball, or a shaky track), so Plumb used its simpler, less precise method, and caps its confidence at 80%.</p>' : ''}</div>` : ''}
       <details class="details"><summary>How Plumb got this</summary><p class="mono">
         Bounce: ${r.bounce ? g(r.bounce.ground) : 'none (full toss)'}<br>
         Pad: ${g(r.impactPoint.ground)}<br>
         Ball inside the stumps: ${(100 * r.wicketFraction).toFixed(0)}%<br>
         Method: ${r.method}${r.fitRms != null ? `, flight fit error ${r.fitRms.toFixed(2)}` : ''}<br>
         Camera: ${st.cal.cam ? `${(st.cal.cam.C[1] - s.pitchLength).toFixed(1)} m behind the bowler's stumps, ${st.cal.cam.C[2].toFixed(1)} m high${st.cal.cam.assumed ? ' (assumed)' : ''}` : 'not fitted'}<br>
-        Frames: ${st.points.length} at ${st.fps} fps${st.timeScale !== 1 ? `; replay was slowed about ${(st.timeScale).toFixed(1)}×` : ''}${slow() > 1 ? `; file slowed ${slow()}×` : ''}<br>
+        Frames: ${st.points.length} at ${st.fps} fps${st.repeatedFrames ? ` (${st.repeatedFrames} repeated frames skipped)` : ''}${st.timeScale !== 1 ? `; replay was slowed about ${(st.timeScale).toFixed(1)}×` : ''}${slow() > 1 ? `; file slowed ${slow()}×` : ''}<br>
         Confidence: ${st.conf ? Object.entries(st.conf).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(100 * v)}%`).join(' · ') : 'calculating…'}</p></details>`;
   }
   $('btn-replay').onclick = () => playReview(false);
@@ -660,11 +697,12 @@
       const a = runAnalysis(ev, s);
       if (a.error || !a.res.ok) return { failed: true, notes: a.error || a.res.notes, motionUsed: st.motionUsed };
       Object.assign(st, { cal: a.cal, result: a.res, settingsUsed: s, timeScale: a.timeScale, analysedPoints: a.pts });
-      st.conf = Core.confidence(a.pts, { bounce: ev.bounce, impact: a.res.impactPoint.index }, st.taps, s, 60, { cam: a.cal.cam, flight: a.res.flight });
+      if (a.res.problems.length) { show('result'); renderProblems(); return { decision: 'CHECK SETUP', problems: a.res.problems, speedKmh: a.res.speedKmh, method: a.res.method, repeatedFrames: st.repeatedFrames, points: st.points.length }; }
+      st.conf = capConfidence(Core.confidence(a.pts, { bounce: ev.bounce, impact: a.res.impactPoint.index }, st.taps, s, 60, { cam: a.cal.cam, flight: a.res.flight }), a.res);
       saveReview(); show('result'); renderVerdict();
       if (o.playReview) await playReview(false);
       return { fps: st.fps, points: st.points.length, motionUsed: st.motionUsed, timeScale: st.timeScale, decision: a.res.decision, reason: a.res.reason,
-               speedKmh: a.res.speedKmh, method: a.res.method, conf: st.conf, bounce: a.res.bounce && a.res.bounce.ground, impact: a.res.impactPoint.ground };
+               speedKmh: a.res.speedKmh, method: a.res.method, conf: st.conf, repeatedFrames: st.repeatedFrames, bounce: a.res.bounce && a.res.bounce.ground, impact: a.res.impactPoint.ground };
     },
   };
 })();
