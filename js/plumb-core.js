@@ -923,7 +923,7 @@
       for (const t of scored) {
         const tr = t;
         if (picks.some(p => Math.min(t.k1, p.k1) - Math.max(t.k0, p.k0) > 3)) continue;   // same stretch of video (touching is fine)
-        if (tr.score < Math.max(5, 0.15 * (picks.length ? picks[0].score : 0))) break;
+        if (tr.score < Math.max(8, 0.15 * (picks.length ? picks[0].score : 0))) break;
         picks.push(t);
         if (picks.length >= 5) break;
       }
@@ -965,7 +965,10 @@
     const ratio = median(P.slice(0, h).map(p => p.r)) / median(P.slice(n - h).map(p => p.r));
     const shrink = Math.min(1, Math.max(0.03, (ratio - 1) / 0.3));
     if (median(P.map(p => p.r)) < 1.4) return { score: 0 };   // specks: too small to trust
-    const score = n * smooth * shrink * Math.min(1, disp / (0.15 * W)) / (1 + 0.5 * jumps + 2 * Math.max(0, flipsX - 1));
+    // A delivery goes down, bounces, then rises on the screen: a clear V.
+    let m = 0; for (let i = 1; i < n; i++) if (P[i].y > P[m].y) m = i;
+    const vee = m >= 4 && n - 1 - m >= 3 && P[m].y - P[0].y > 0.04 * W && P[m].y - P[n - 1].y > 0.04 * W ? 2 : 1;
+    const score = vee * n * smooth * shrink * Math.min(1, disp / (0.15 * W)) / (1 + 0.5 * jumps + 2 * Math.max(0, flipsX - 1));
     return { score, meanSpeed, dev, shrink, jumps, flipsX };
   }
 
@@ -990,12 +993,17 @@
   // corners the camera fit needs. Height is used because a batter standing
   // in front often hides part of the stumps' width, but rarely the top or
   // the bottom.
-  function tapsFromBaseTop(base, top, settings) {
+  // which: 'left' | 'middle' | 'right' as seen in the picture. The batter
+  // often hides the middle stump, so any fully visible stump will do; the
+  // centre is then half a wicket (minus half a stump) to the side.
+  function tapsFromBaseTop(base, top, settings, which) {
     const s = Object.assign({}, DEFAULTS, settings || {});
     const dx = top[0] - base[0], dy = top[1] - base[1], h = Math.hypot(dx, dy);
     if (h < 8 || dy > -0.5 * h) return null;          // top must be clearly above the base
     const w = h * s.stumpWidth / s.stumpHeight, ux = -dy / h, uy = dx / h;   // across the stumps
-    return { farL: [base[0] - ux * w / 2, base[1] - uy * w / 2], farR: [base[0] + ux * w / 2, base[1] + uy * w / 2], top: top.slice() };
+    const off = (which === 'left' ? 1 : which === 'right' ? -1 : 0) * w * (0.5 - 0.019 / s.stumpWidth);
+    const sh = (p) => [p[0] + ux * off, p[1] + uy * off], B = sh(base);
+    return { farL: [B[0] - ux * w / 2, B[1] - uy * w / 2], farR: [B[0] + ux * w / 2, B[1] + uy * w / 2], top: sh(top) };
   }
 
   // ------------------------------------------------------------------
@@ -1188,8 +1196,12 @@
     // a frame or two late at high speed, so in testing it often landed well
     // behind the stumps even when the decision was right. A check that
     // fires on good reviews teaches people to ignore it.)
-    if ((b && Math.abs(b[0]) > 3) || (ip && Math.abs(ip[0]) > 3))
-      probs.push('The ball came out more than 3 m to the side of the stumps.');
+    // Batters stand at the stumps. A pad hit many metres in front means the
+    // stumps were marked too small (often: the glove tapped as the top).
+    if (ip && ip[1] > 6)
+      probs.push(`The pad hit came out ${ip[1].toFixed(1)} m in front of the stumps, but the batter stands next to them. The stumps were probably marked too short.`);
+    if ((b && Math.abs(b[0]) > 2) || (ip && Math.abs(ip[0]) > 2))
+      probs.push('The ball came out more than 2 m to the side of the stumps.');
     if (!(out.speedKmh > 15 && out.speedKmh < 200))
       probs.push(`A speed of ${Math.round(out.speedKmh)} km/h is not possible for a bowled ball.`);
     return probs;
@@ -1345,6 +1357,29 @@
   }
 
   // ------------------------------------------------------------------
+  // 5b. Is this a slow-motion replay? Ask gravity.
+  // ------------------------------------------------------------------
+  // Everything falls at 9.81 m/s². In a replay slowed 2x the ball seems to
+  // fall too gently, so the 3D flight fits the dots badly. We try several
+  // speed-ups and keep the one where gravity looks right. Normal speed wins
+  // unless another factor fits clearly better.
+  function detectSlowMotion(points, cal, settings) {
+    if (!cal || !cal.cam) return { factor: 1, points, ev: detectEvents(points) };
+    const at = (k) => {
+      const pts = points.map(p => Object.assign({}, p, { t: p.t / k })), ev = detectEvents(pts);
+      let rms = 5;
+      if (ev.bounce >= 0 && ev.impact - ev.bounce >= 3) {
+        const r = analyse(pts, ev, cal, settings);
+        if (r.ok && r.method === 'physics') rms = r.fitRms;
+      }
+      return { factor: k, points: pts, ev, rms };
+    };
+    const one = at(1); let best = one;
+    for (const k of [1.5, 1.75, 2, 2.15, 2.3, 2.5, 2.75, 3, 3.5, 4, 5, 6, 8]) { const c = at(k); if (c.rms < best.rms) best = c; }
+    return best.factor > 1 && best.rms < 1.5 && best.rms < 0.6 * one.rms ? Object.assign(best, { rmsAt1: one.rms }) : one;
+  }
+
+  // ------------------------------------------------------------------
   // 6. Confidence: re-run the decision many times with small errors
   // ------------------------------------------------------------------
   // Every measurement has some error: the tracked ball positions and your
@@ -1366,7 +1401,7 @@
       // so the confidence honestly reflects that.
       if (s.calMode === 'single') {
         ss.cameraBehind = Math.max(0.5, s.cameraBehind * (1 + 0.5 * (2 * rand() - 1)));
-        ss.cameraHeight = Math.max(0.3, s.cameraHeight * (1 + 0.35 * (2 * rand() - 1)));
+        ss.cameraHeight = Math.max(0.3, s.cameraHeight * (1 + 0.5 * (2 * rand() - 1)));
       }
       const cal = makeCalibration(jt, ss, base && base.cam && s.calMode !== 'single' ? base.cam.params : null);
       if (!cal) continue;
@@ -1388,7 +1423,7 @@
   const api = {
     DEFAULTS, solve, polyfit, polyval, median, rng, gauss,
     homography, applyH, invert3, makeCalibration, toGround, toImage, lateralAt, lm, cameraFromParams, fitCamera, flightPos, fitFlight,
-    ColorTracker, regionReader, detectEvents, toGray, estimateMotion, MotionTracker, applySim, composeSim, invertSim, IDENTITY_SIM, analyseWithKnownSpeed, nearDistanceFor, analyse, sanityProblems, checkTaps, BallFinder, AUTO_W, tapsFromBaseTop, confidence, circleRectOverlap, lineVerdict, decide, sideOf,
+    ColorTracker, regionReader, detectEvents, toGray, estimateMotion, MotionTracker, applySim, composeSim, invertSim, IDENTITY_SIM, analyseWithKnownSpeed, nearDistanceFor, analyse, sanityProblems, checkTaps, BallFinder, AUTO_W, tapsFromBaseTop, detectSlowMotion, confidence, circleRectOverlap, lineVerdict, decide, sideOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlumbCore = api;

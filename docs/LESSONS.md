@@ -158,6 +158,15 @@ The first frame of the best track is the release and the last is near the pad: e
 - *Test what the user will run, in the browser.* Node and Chrome shrink frames differently, and Chrome skipped frames while playing. Each showed up only in the headless-Chrome test (`tests/e2e_quick.py`).
 - *Colour-based "one-tap stumps" was not reliable enough.* Stumps are thin, often washed out, and partly hidden by the batter, so the colour region leaked into the paving or stopped too early. Two taps (bottom and top) are almost as quick and always work, so a predictable two-tap step won over a clever one-tap one.
 
+## 6d. When the test itself is wrong
+
+Version 3 passed its tests, then failed on the first real try. Four lessons:
+
+- **A right answer can come from wrong measurements.** The test marked the glove as the top of the stumps. The verdict matched the caption, so it was counted as a pass, although the pad hit was 8 m in front of the batter. Check the numbers in between, not only the final answer.
+- **A second measurement catches mistakes.** The ball's real size is known, so its size next to the stumps shows whether the stumps were marked too short. Plumb now warns about this.
+- **Gravity is a clock.** Everything falls at 9.81 m/s². If the ball falls too gently, the video is slowed down. Plumb tries several speed-ups and keeps the one that fits.
+- **Captions never move.** Comparing frames far apart, the camera check locked on to burned-in captions and reported "no movement" during a zoom. Small steps fixed it.
+
 ## 7. Ball speed
 
 Speed = distance ÷ time. Plumb uses the distance from the bowler's popping crease (pitch length − 1.22 m) to the fitted bounce spot, and the time from the release frame to the bounce.

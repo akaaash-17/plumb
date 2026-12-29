@@ -210,3 +210,5 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
 /* v3: quick flow */
 .actionbar .stack { flex-direction: column; gap: 4px; align-items: stretch; }
 .link.center { justify-content: center; align-self: center; }
+#s-stumps .slider { grid-template-columns: auto 1fr; margin: 10px 2px; color: var(--muted); }
+#stumps-check { flex-wrap: nowrap; }

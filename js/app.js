@@ -38,7 +38,7 @@
   const frameTime = (k) => (k + 0.5) / st.fps;                 // media time of frame k
   const frameOf = (t) => Math.max(0, Math.floor(t * st.fps + 1e-6));
   const mediaTime = (p) => p.mt;                                 // every point remembers its media time
-  const refIdx = () => st.calFrame === 'end' ? st.end : st.start;
+  const refIdx = () => typeof st.calFrame === 'number' ? st.calFrame : st.calFrame === 'end' ? st.end : st.start;
 
   // ================================================================ navigation
   const SCREENS = {
@@ -278,7 +278,7 @@
   };
   $('btn-set-start').onclick = () => { st.start = frameOf(video.currentTime); buzz(); updateMarks(); drawTrim(); };
   $('btn-set-end').onclick = () => { st.end = frameOf(video.currentTime); buzz(); updateMarks(); drawTrim(); };
-  $('btn-trim-next').onclick = async () => { video.pause(); st.taps = {}; await seek(frameTime(refIdx())); show('cal'); setupCal(); };
+  $('btn-trim-next').onclick = async () => { st.quick = false; st.autoSlow = 1; video.pause(); st.taps = {}; await seek(frameTime(refIdx())); show('cal'); setupCal(); };
 
   // ================================================================ 2 SETUP
   const MODES = {
@@ -314,7 +314,7 @@
       const p = b.dataset.p === 'tv' ? [60, 6] : [3, 1.5];
       settings.cameraBehind = p[0]; settings.cameraHeight = p[1]; $('in-behind').value = p[0]; $('in-height').value = p[1]; save(SKEY, settings); markPreset(); buzz();
     });
-    function markPreset() { box.querySelectorAll('.presets button').forEach(b => b.classList.toggle('on', (b.dataset.p === 'tv' && +settings.cameraBehind === 60 && +settings.cameraHeight === 6) || (b.dataset.p === 'phone' && +settings.cameraBehind === 3 && +settings.cameraHeight === 1.5))); }
+    function markPreset() { box.querySelectorAll('.presets button').forEach(b => b.classList.toggle('on', (b.dataset.p === 'tv' && +settings.cameraBehind === 60 && +settings.cameraHeight === 6) || (b.dataset.p === 'phone' && +settings.cameraBehind === 3 && Math.abs(settings.cameraHeight - 1.55) < 0.06))); }
     markPreset();
   }
   $('mode-seg').onclick = (e) => {
@@ -388,26 +388,15 @@
   }
   const fullFrame = () => gctx.getImageData(0, 0, grab.width, grab.height);
 
-  // Did the camera move between the release and the pad? (only for 'auto')
-  async function cameraMoved() {
-    await seek(frameTime(st.start)); grabFrame();
-    const mt = new Core.MotionTracker(fullFrame(), { R: 14, avoid: { x: st.ball[0], y: st.ball[1], r: 0.15 * video.videoWidth } });
-    if (!mt.ok) return false;
-    // follow the camera in a few hops so a big pan or zoom is still caught
-    const hops = 4;
-    for (let i = 1; i <= hops; i++) { await seek(frameTime(Math.round(st.start + (st.end - st.start) * i / hops))); grabFrame(); mt.track(fullFrame()); }
-    const M = mt.M, sc = Math.hypot(M[0], M[1]);
-    return Math.abs(sc - 1) > 0.004 || Math.hypot(M[2] + (M[0] - 1) * video.videoWidth / 2 - M[1] * video.videoHeight / 2, M[3] + M[1] * video.videoWidth / 2 + (M[0] - 1) * video.videoHeight / 2) > 3;
-  }
-
   // guide (optional): ball positions found by the automatic search, by
   // frame. Where there is one, the precise tracker only looks near it, and
   // falls back to it if it sees nothing; after it, the tracker carries on
   // by itself.
   async function track(tol, onProgress, guide) {
     const W = video.videoWidth, H = video.videoHeight;
-    let motionOn = st.motion === 'on';
-    if (st.motion === 'auto') motionOn = await cameraMoved();
+    // Always follow the camera in small steps (unless told it is still).
+    // Comparing far-apart frames can lock on to captions, which never move.
+    const motionOn = st.motion !== 'off';
     const tr = new Core.ColorTracker({ tolerance: tol, width: W, height: H });
     await seek(frameTime(st.start));
     tr.init(grabFrame(), st.ball[0], st.ball[1]);
@@ -423,7 +412,7 @@
       if (guide && !g && k <= guide.k1) { if (mt) { grabFrame(); mt.track(fullFrame()); Ms[k] = mt.M.slice(); } continue; }   // a repeat the search skipped
       if (g) {
         d = tr.detect(grabFrame(), g, Math.max(8, 1.2 * g.r + 4));
-        if (!d || Math.hypot(d.x - g.x, d.y - g.y) > 0.6 * g.r + 3) d = { x: g.x, y: g.y, r: g.r };   // trust the search's position
+        if (!d || Math.hypot(d.x - g.x, d.y - g.y) > Math.min(6, 0.3 * g.r) + 2) d = { x: g.x, y: g.y, r: 0.6 * g.r };   // trust the search's position
         tr.hist.push(d); tr.misses = 0;
       } else d = tr.step(grabFrame());
       if (mt) { mt.track(fullFrame()); Ms[k] = mt.M.slice(); }
@@ -434,6 +423,17 @@
     // Keep following the camera up to the frame the pitch was marked on.
     const ref = refIdx();
     if (mt) for (let j = k; j <= ref; j++) { if (Ms[j]) continue; await seek(frameTime(j)); grabFrame(); mt.track(fullFrame()); Ms[j] = mt.M.slice(); }
+    // The stumps may be marked on a frame BEFORE the release: follow back.
+    if (mt && ref < st.start) {
+      await seek(frameTime(st.start)); grabFrame();
+      const back = new Core.MotionTracker(fullFrame(), { avoid: { x: st.ball[0], y: st.ball[1], r: 0.12 * W } });
+      for (let j = st.start - 1; j >= ref; j--) { await seek(frameTime(j)); grabFrame(); back.track(fullFrame()); Ms[j] = back.M.slice(); }
+    }
+    // 'auto': if the picture never really moved, don't add measuring noise.
+    if (mt && st.motion === 'auto') {
+      const moved = Object.values(Ms).some(M => [[0, 0], [W, 0], [0, H], [W, H]].some(c => { const q = Core.applySim(M, c); return Math.hypot(q[0] - c[0], q[1] - c[1]) > 5; }));
+      if (!moved) mt = null;
+    }
     // Map every ball position into the frame the pitch was marked on.
     const Mref = mt ? (Ms[ref] || mt.M) : Core.IDENTITY_SIM, sRef = Math.hypot(Mref[0], Mref[1]);
     st.motionUsed = !!mt;
@@ -509,12 +509,23 @@
     return analyseAndShow(ev);
   };
   async function analyseAndShow(ev) {
-    const s = coreSettings();
-    const a = runAnalysis(ev, s);
+    let s = coreSettings();
+    let a = runAnalysis(ev, s);
+    st.autoPitch = null;
+    const bad = (x) => x.error || !x.res.ok || x.res.problems.length;
+    // Impossible on a full-length pitch, but the stumps look right? Gully
+    // pitches are shorter: try those before giving up. (In this mode the
+    // pitch length scales distances and speed; it hardly affects the verdict.)
+    if (st.quick && !a.error && a.res.ok && bad(a) && !(st.sizeRatio > 1.9)) for (const L of [16, 14, 12]) {
+      if (L >= s.pitchLength) continue;
+      const s2 = Object.assign({}, s, { pitchLength: L }), a2 = runAnalysis(ev, s2);
+      if (!bad(a2)) { s = s2; a = a2; st.autoPitch = L; break; }
+    }
     if (a.error) { toast(a.error); return; }
     if (!a.res.ok) { toast(a.res.notes[0] || 'Could not decide.'); return; }
     Object.assign(st, { cal: a.cal, result: a.res, settingsUsed: s, conf: null, timeScale: a.timeScale, analysedPoints: a.pts });
     show('result');
+    if (st.quick && st.sizeRatio > 1.9) a.res.problems.push(`The ball looks ${st.sizeRatio.toFixed(1)}× too big next to the stumps you marked. You may have tapped a glove or bat instead of the top of the stump.`);
     if (a.res.problems.length) { renderProblems(); return; }   // impossible answer: show what to fix, no decision
     renderVerdict();
     await new Promise(r => setTimeout(r, 30));
@@ -527,7 +538,7 @@
   // Choose a video -> Plumb finds the ball by itself -> you tap the bottom
   // and top of the batter's stumps -> decision. The step-by-step screens
   // (trim, cal, ball, events) stay available as "Adjust".
-  const QCAM = { phone: [3, 1.5], tv: [60, 6] };
+  const QCAM = { phone: [3, 1.6], tv: [60, 6] };
   const small = document.createElement('canvas'), sctx = small.getContext('2d', { willReadFrequently: true });
   function startQuick() {
     st.deliveries = []; st.taps = {}; st.qBase = st.qTop = null; st.calFrame = 'start'; st.motion = 'auto';
@@ -637,7 +648,9 @@
   $('btn-find-manual').onclick = async () => { st.findRun++; video.pause(); show('trim'); await seek(frameTime(st.start || 0)); drawTrim(); buildFilmstrip(); };
   $('btn-find-next').onclick = async () => {
     st.qBase = st.qTop = null;
-    setSeg('qframe-seg', 'f', st.calFrame);
+    st.which = 'left'; setSeg('which-seg', 'w', st.which);
+    st.calFrame = st.start;
+    $('q-frame').min = Math.max(0, st.start - Math.round(2 * st.fps)); $('q-frame').max = st.end; $('q-frame').value = st.start;
     const cam = +settings.cameraBehind === 60 ? 'tv' : 'phone';
     setSeg('qcam-seg', 'c', cam);
     setSeg('qpitch-seg', 'p', String(+settings.pitchLength));
@@ -650,39 +663,51 @@
     if (st.qBase) dot(ctx, st.qBase, sc, Y, 5, '1');
     if (st.qTop) dot(ctx, st.qTop, sc, Y, 5, '2');
     if (st.qBase && st.qTop) {
-      const t = Core.tapsFromBaseTop(st.qBase, st.qTop, { stumpWidth: settings.stumpWidthCm / 100, stumpHeight: settings.stumpHeightCm / 100 });
+      const t = Core.tapsFromBaseTop(st.qBase, st.qTop, { stumpWidth: settings.stumpWidthCm / 100, stumpHeight: settings.stumpHeightCm / 100 }, st.which);
       if (t) { line(ctx, t.farL, t.farR, sc, Y, 2.5); line(ctx, t.farL, [t.farL[0], t.top[1]], sc, Y, 2); line(ctx, t.farR, [t.farR[0], t.top[1]], sc, Y, 2); line(ctx, [t.farL[0], t.top[1]], [t.farR[0], t.top[1]], sc, Y, 2); }
     }
     const bad = st.qBase && st.qTop && !Core.tapsFromBaseTop(st.qBase, st.qTop, {});
-    $('stumps-prompt').textContent = !st.qBase ? "1 · Tap the bottom of the batter's middle stump, where it meets the ground"
-      : !st.qTop ? '2 · Now tap the top of the stumps'
+    $('stumps-prompt').textContent = !st.qBase ? '1 · Tap the bottom of a stump you can see fully'
+      : !st.qTop ? '2 · Tap the top of that same stump, not a glove or bat covering it'
       : bad ? '⚠ The top must be above the bottom. Undo and tap again.' : 'All set: the yellow box should cover the stumps';
     $('stumps-prompt').classList.toggle('warn', !!bad);
     $('stumps-check').innerHTML = ['Bottom', 'Top'].map((l, i) => `<span class="${(i ? st.qTop : st.qBase) ? 'done' : (i ? st.qBase : true) ? 'now' : ''}" title="${l}">${i + 1}</span>`).join('');
-    $('stumps-frame-lbl').textContent = st.calFrame === 'end' ? 'Pad frame' : 'Release frame';
+    $('stumps-frame-lbl').textContent = `frame ${refIdx()}`;
     $('btn-stumps-go').disabled = !(st.qBase && st.qTop) || bad;
   }
   picker('stage-stumps', (p) => { if (!st.qBase) st.qBase = p; else if (!st.qTop) st.qTop = p; drawStumps(); }, drawStumps);
   $('btn-stumps-undo').onclick = () => { if (st.qTop) st.qTop = null; else st.qBase = null; drawStumps(); };
-  $('qframe-seg').querySelectorAll('button').forEach(b => b.onclick = async () => { st.calFrame = b.dataset.f; st.qBase = st.qTop = null; setSeg('qframe-seg', 'f', st.calFrame); await seek(frameTime(refIdx())); drawStumps(); });
+  let qSeeking = false;
+  $('q-frame').oninput = async () => {
+    st.calFrame = +$('q-frame').value; st.qBase = st.qTop = null;
+    if (qSeeking) return; qSeeking = true;
+    let done; do { done = refIdx(); await seek(frameTime(done)); } while (done !== refIdx());
+    qSeeking = false; drawStumps();
+  };
+  $('which-seg').querySelectorAll('button').forEach(b => b.onclick = () => { st.which = b.dataset.w; setSeg('which-seg', 'w', st.which); drawStumps(); });
   $('qcam-seg').querySelectorAll('button').forEach(b => b.onclick = () => { const c = QCAM[b.dataset.c]; settings.cameraBehind = c[0]; settings.cameraHeight = c[1]; save(SKEY, settings); setSeg('qcam-seg', 'c', b.dataset.c); });
   $('qpitch-seg').querySelectorAll('button').forEach(b => b.onclick = () => { settings.pitchLength = +b.dataset.p; save(SKEY, settings); setSeg('qpitch-seg', 'p', b.dataset.p); });
   $('btn-stumps-go').onclick = () => quickDecide();
   async function quickDecide() {
-    const t = Core.tapsFromBaseTop(st.qBase, st.qTop, { stumpWidth: settings.stumpWidthCm / 100, stumpHeight: settings.stumpHeightCm / 100 });
+    const t = Core.tapsFromBaseTop(st.qBase, st.qTop, { stumpWidth: settings.stumpWidthCm / 100, stumpHeight: settings.stumpHeightCm / 100 }, st.which);
     if (!t) { toast('Tap the bottom first, then the top.'); return; }
-    st.taps = t; settings.calMode = 'single'; save(SKEY, settings);
+    st.quick = true; st.taps = t; settings.calMode = 'single'; save(SKEY, settings);
     $('ev-tvspeed').value = $('q-tvspeed').value;
     const btn = $('btn-stumps-go'), fill = btn.querySelector('.fill'), txt = btn.querySelector('.txt');
     btn.disabled = true; txt.textContent = 'Tracking the ball…';
+    const d = st.deliveries[st.delivery];
     try {
-      const d = st.deliveries[st.delivery];
       const guide = d ? new Map(d.pts.map(p => [p.k, p])) : null;
       if (guide) guide.k1 = d.k1;
       st.points = await track(+$('tol').value / 100, (f) => { fill.style.width = (100 * f) + '%'; }, guide);
     } finally { fill.style.width = '0'; txt.textContent = 'Get the decision'; btn.disabled = false; }
     if (st.points.length < 6) { toast('Lost the ball too early. Adjust it by hand.', 3500); show('ball'); drawBall && drawBall(); return; }
-    st.ev = Core.detectEvents(st.points);
+    // Slow-motion replay? Gravity tells; then put the dots on real time.
+    const s0 = coreSettings(), sm = Core.detectSlowMotion(st.points, Core.makeCalibration(st.taps, s0), s0);
+    st.points = sm.points; st.ev = sm.ev; st.autoSlow = sm.factor;
+    // The ball next to the stumps gives a second opinion on their size.
+    const gp = d && d.pts.slice(-4), low = d ? Math.max(...d.pts.map(p => p.y)) : 0;
+    st.sizeRatio = d && low - gp[3].y > 0.03 * video.videoHeight ? Core.median(gp.map(p => p.r)) / (Math.hypot(t.top[0] - (t.farL[0] + t.farR[0]) / 2, t.top[1] - (t.farL[1] + t.farR[1]) / 2) / s0.stumpHeight * s0.ballDiameter / 2) : null;
     setupEvents();
     return analyseAndShow({ bounce: st.ev.bounce, impact: st.ev.impact });
   }
@@ -694,15 +719,19 @@
   // cannot see its systematic errors.
   const SIMPLE_CAP = 0.8;
   function capConfidence(conf, res) {
-    if (!conf || res.method !== 'simple') return conf;
-    const top = conf[res.decision] || 0;
-    if (top > SIMPLE_CAP) { conf[res.decision] = SIMPLE_CAP; conf.uncertain = (conf.uncertain || 0) + top - SIMPLE_CAP; }
+    if (!conf) return conf;
+    // Measured in tests/calibration_single.js: with the camera position only
+    // guessed, answers at 90%+ were right, but those below 90% were right
+    // only about 60% of the time. So show no more than that.
+    const top = conf[res.decision] || 0, cap = settings.calMode === 'single' && (top < 0.9 || res.method === 'simple') ? 0.6 : res.method === 'simple' ? SIMPLE_CAP : 1;
+    if (top > cap) { conf[res.decision] = cap; conf.uncertain = (conf.uncertain || 0) + top - cap; }
     return conf;
   }
   function renderProblems() {
     const r = st.result, cal = settings.calMode;
     const fixes = [];
     if (cal !== 'single') fixes.push(`<li><b>Pitch marks.</b> ${cal === 'stumps' ? "Points 3–4 must be the bottom of the <i>bowler's</i> stumps. If they aren't in the video, choose <b>Batter's stumps only</b>." : 'Points 3–4 must be your two markers, and their distance must be right.'}${cal === 'stumps' ? ` Pitch length is set to ${(+settings.pitchLength).toFixed(1)} m — gully pitches are often shorter (Settings).` : ''}</li>`);
+    else if (st.quick) fixes.push(`<li><b>Stumps.</b> Slide to a frame where one stump is visible from the ground to its top, then tap both ends of it. A glove or bat often covers the top.</li>`);
     else fixes.push(`<li><b>Pitch marks.</b> Tap the bottom-left and bottom-right of the batter's stumps, then the top. Check the camera distance and the pitch length (Settings).</li>`);
     fixes.push(`<li><b>Delivery marks.</b> Release = first frame the ball is out of the hand. After the pad = 2–3 frames after it hits, not later.</li>`);
     fixes.push(`<li><b>Bounce and pad.</b> On step 4, the white ring must be where the ball hits the ground and the red ring where it hits the pad.</li>`);
@@ -713,10 +742,15 @@
       <div class="notes">${r.problems.map(n => `<p>⚠ ${n}</p>`).join('')}</div>
       <div class="notes"><p><b>Most likely fix:</b></p><ul class="fixlist">${fixes.join('')}</ul></div>
       <div class="row gap"><button class="btn ghost" id="btn-fix-cal">Fix pitch marks</button><button class="btn ghost" id="btn-fix-trim">Fix delivery marks</button></div>`;
-    $('btn-fix-cal').onclick = () => { show('cal'); setupCal(); };
-    $('btn-fix-trim').onclick = () => show('trim');
+    $('btn-fix-cal').onclick = async () => { if (st.quick) { st.qBase = st.qTop = null; show('stumps'); await seek(frameTime(refIdx())); drawStumps(); } else { show('cal'); setupCal(); } };
+    $('btn-fix-trim').onclick = () => show(st.quick ? 'find' : 'trim');
     $('btn-replay').disabled = $('btn-save').disabled = true;
-    const { ctx } = stage('stage-result'); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    // Show what was tracked and marked, so the mistake is visible.
+    seek(frameTime(refIdx())).then(() => {
+      const { ctx, sc } = stage('stage-result'), T = st.taps, Y = '#ffd23c';
+      st.points.forEach(p => dot(ctx, [p.x, p.y], sc, '#38bdf8', 3));
+      if (T.farL && T.top) { line(ctx, T.farL, T.farR, sc, Y, 3); line(ctx, [(T.farL[0] + T.farR[0]) / 2, (T.farL[1] + T.farR[1]) / 2], T.top, sc, Y, 3); }
+    });
   }
   function reviewData(record) {
     return { canvas: $('stage-result'), video, seek, mediaTime, points: st.analysedPoints, result: st.result, cal: st.cal, conf: st.conf,
@@ -751,7 +785,7 @@
         <div class="metric"><small>${speedLabel}</small><b>${Math.round(speedVal)}<span>km/h</span></b></div>
         <div class="metric"><small>Setup</small><b style="font-size:15px">${modeName(settings.calMode)}</b><small>${st.motionUsed ? 'moving camera corrected' : 'still camera'}</small></div>
       </div>
-      ${r.notes.length || st.result.method === 'simple' ? `<div class="notes">${r.notes.map(n => `<p>⚠ ${n}</p>`).join('')}${st.result.method === 'simple' ? '<p>⚠ The ball’s flight didn’t match a clean gravity path (a light ball, or a shaky track), so Plumb used its simpler, less precise method, and caps its confidence at 80%.</p>' : ''}</div>` : ''}
+      ${r.notes.length || st.autoSlow > 1 || st.autoPitch || st.result.method === 'simple' ? `<div class="notes">${st.autoPitch ? `<p>A ${(+settings.pitchLength).toFixed(0)} m pitch gave an impossible answer, so Plumb assumed ${st.autoPitch} m. The speed depends on this: set the real length for a better one.</p>` : ''}${st.autoSlow > 1 && st.timeScale === 1 ? `<p>This looks like a slow-motion replay (about ${st.autoSlow}× slower), so the speed was corrected.</p>` : ''}${r.notes.map(n => `<p>⚠ ${n}</p>`).join('')}${st.result.method === 'simple' ? '<p>⚠ The ball’s flight didn’t match a clean gravity path (a light ball, or a shaky track), so Plumb used its simpler, less precise method, and limits its confidence.</p>' : ''}</div>` : ''}
       <details class="details"><summary>How Plumb got this</summary><p class="mono">
         Bounce: ${r.bounce ? g(r.bounce.ground) : 'none (full toss)'}<br>
         Pad: ${g(r.impactPoint.ground)}<br>
@@ -879,12 +913,12 @@
       if (o.delivery != null) await selectDelivery(o.delivery);
       if (o.deliveryAt != null) { let bi = 0; st.deliveries.forEach((d, i) => { if (Math.abs(d.k0 - o.deliveryAt) < Math.abs(st.deliveries[bi].k0 - o.deliveryAt)) bi = i; }); await selectDelivery(bi); }
       if (o.calFrame) st.calFrame = o.calFrame;
-      st.qBase = o.base; st.qTop = o.top;
+      st.qBase = o.base; st.qTop = o.top; st.which = o.which || 'middle';
       $('q-tvspeed').value = o.tvSpeed || '';
       await quickDecide();
       const r = st.result;
       return { found, start: st.start, end: st.end, ball: st.ball, decision: st.result && st.result.problems && st.result.problems.length ? 'CHECK SETUP' : r && r.decision,
-               reason: r && r.reason, problems: r && r.problems, speedKmh: r && r.speedKmh, method: r && r.method, conf: st.conf, points: st.points.length, repeatedFrames: st.repeatedFrames,
+               reason: r && r.reason, problems: r && r.problems, speedKmh: r && r.speedKmh, method: r && r.method, conf: st.conf, autoPitch: st.autoPitch, autoSlow: st.autoSlow, sizeRatio: st.sizeRatio, points: st.points.length, repeatedFrames: st.repeatedFrames,
                bounce: r && r.bounce && r.bounce.ground, impact: r && r.impactPoint && r.impactPoint.ground, motionUsed: st.motionUsed };
     },
     async run(url, o) {

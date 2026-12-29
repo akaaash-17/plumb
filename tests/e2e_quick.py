@@ -36,7 +36,7 @@ with sync_playwright() as p:
         r = pg.evaluate('([u,o])=>PlumbTest.quick(u,o)', [rel, o])
         dt = time.time() - t0
         n += 1; good = r.get('decision') == o.get('truth'); ok += good
-        print(f"{name:14} truth {str(o.get('truth')):14} plumb {str(r.get('decision')):14} {'OK ' if good else '-- '} found {r.get('found')} start {r.get('start')} "
+        print('   bounce', r.get('bounce'), 'impact', r.get('impact'), 'n', r.get('points'), 'moving', r.get('motionUsed'), 'slow', r.get('autoSlow'), 'pitch', r.get('autoPitch'), 'sizeRatio', r.get('sizeRatio'), r.get('reason')); print(f"{name:14} truth {str(o.get('truth')):14} plumb {str(r.get('decision')):14} {'OK ' if good else '-- '} found {r.get('found')} start {r.get('start')} "
               f"(true {o.get('trueStart')}) speed {r.get('speedKmh') or 0:.0f} (true {o.get('trueSpeed') or 0:.0f}) {r.get('method')} conf {json.dumps({k: round(v, 2) for k, v in (r.get('conf') or {}).items()})} "
               f"{'probs ' + str(r.get('problems')) if r.get('problems') else ''} {dt:.0f}s")
         pg.screenshot(path=f"/tmp/quick_{name}.png")

@@ -97,9 +97,10 @@
       <canvas id="stage-stumps"></canvas>
       <div class="pill br" id="stumps-frame-lbl"></div>
     </div>
+    <label class="slider"><span>Stump hidden? Slide</span><input type="range" id="q-frame" min="0" max="1" value="0" aria-label="Frame to mark the stumps on"></label>
     <div class="row gap">
       <div class="checklist" id="stumps-check"></div>
-      <div class="seg small" id="qframe-seg"><button data-f="start">Release frame</button><button data-f="end">Pad frame</button></div>
+      <div class="seg small" id="which-seg"><button data-w="left">Left stump</button><button data-w="middle">Middle</button><button data-w="right">Right</button></div>
       <button class="iconbtn round" id="btn-stumps-undo" aria-label="Undo last point"><svg><use href="#i-undo"/></svg></button>
     </div>
     <div class="card form compact">

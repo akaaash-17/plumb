@@ -21,6 +21,7 @@ Runs entirely in your browser — no server, no GPU, no install, no video ever l
 - **Works out the camera** (position, angle, zoom) from your taps on the pitch.
 - **Fits a 3D flight** with gravity and a bounce to every tracked point — with physics rules that rule out impossible answers — then predicts where the ball was going after the pad.
 - **Applies the LBW law:** pitched outside leg, impact outside the line, hitting or missing, umpire's call.
+- **Spots slow-motion replays** by checking the ball's fall against gravity.
 - **Ball speed** in km/h — and for slow-motion TV replays, enter the speed shown on TV and Plumb recovers real time from it.
 - **Honest confidence:** re-runs the decision 120 times with small random errors; below 90% it tells you to treat it as umpire's call.
 - **Shareable review video**, plus agree/disagree and a 5-tap tracking check that measure real-world accuracy.
@@ -47,13 +48,13 @@ Measured against a known true answer on simulated deliveries (full details, conf
 - It **almost never gives a batter out wrongly** (under 1% of true NOT OUTs).
 - In real Chrome, it detects a moving camera on every moving test video and on none of the still ones, and 8 of 9 test videos get the right decision (the miss is a coin-flip delivery it flags as low-confidence).
 
-**The automatic quick flow end to end** (headless Chrome, phone screen): 11 of 11 deliveries with a known answer decided correctly, release frame found exactly on every simulated video. See [EVALUATION 4b](docs/EVALUATION.md).
+**The automatic quick flow end to end** (headless Chrome): 9 of 9 simulated videos decided correctly. Not yet measured on real deliveries with a trusted answer. See [EVALUATION 4b](docs/EVALUATION.md).
 
 ## Using it
 
 1. **Choose a video** (or **Record**). Best: filmed from behind the bowler, slow-motion if you can, or a screen recording of a TV/YouTube replay.
 2. **Plumb finds the ball by itself.** It watches every frame for a small, round object flying away from the camera and draws its path. If the clip has several deliveries, pick the one whose blue path follows the ball.
-3. **Tap the batter's stumps twice:** the bottom of the middle stump, then the top. A magnifier helps you place each point. Choose the camera (phone or TV) and the pitch length.
+3. **Tap one of the batter's stumps twice:** its bottom, then its top, and say which stump it is. If a glove or bat covers the top, slide to another frame. Choose the camera and the pitch length.
 4. **Get the decision**: the replay, pitching / impact / wickets, speed and confidence.
 5. Something off? **Adjust** opens the step-by-step screens (mark the delivery, tap the pitch, check the bounce and pad) to fix any part by hand.
 
